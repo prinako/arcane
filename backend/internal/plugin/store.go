@@ -86,11 +86,11 @@ func (s *Service) reload(ctx context.Context, id string) error {
 	defer s.refreshSignInProvider(doc.SignInProvider)
 	settings, found := doc.Plugins[id]
 	item := s.lookup(id)
-	if !found || !item.info.Available {
+	if !found || (!item.info.Available && !settings.Enabled) {
 		return nil
 	}
 	available := item.liveInfo().Available
-	if !s.manager {
+	if !s.manager && item.info.Available {
 		// The manager controls state and grants, and restarts stopped agent copies.
 		if !available {
 			return nil
@@ -105,8 +105,43 @@ func (s *Service) reload(ctx context.Context, id string) error {
 			Enabled:               item.info.Enabled,
 		}
 	}
+	if s.manager && item.allowRoles && !settings.AllowRoles {
+		if syncErr := s.syncRoles(ctx, id, nil, false); syncErr != nil {
+			slog.WarnContext(ctx, "Cannot remove plugin roles", "pluginId", id, "error", syncErr)
+		} else {
+			//exhaustruct:enforce
+			item = installed{
+				rbac:       item.rbac,
+				delivery:   item.delivery,
+				config:     item.config,
+				html:       item.html,
+				digest:     item.digest,
+				worker:     item.worker,
+				info:       item.info,
+				allowRoles: false,
+			}
+			s.mu.Lock()
+			s.plugins[id] = item
+			s.mu.Unlock()
+		}
+	}
+	var rejected error
+	if settings.Enabled && item.info.Available {
+		if grantErr := (manifest{Permissions: item.info.Permissions}).checkGrants(settings); grantErr != nil {
+			rejected = common.Classify(common.ErrValidation, grantErr)
+			//exhaustruct:enforce
+			settings = pluginSettings{
+				BackgroundPermissions: settings.BackgroundPermissions,
+				Config:                settings.Config,
+				Permissions:           settings.Permissions,
+				Distribute:            settings.Distribute,
+				AllowRoles:            settings.AllowRoles,
+				Enabled:               false,
+			}
+		}
+	}
 	if available && item.runsWith(settings) {
-		return nil
+		return rejected
 	}
 	if !settings.Enabled {
 		s.stopPlugin(ctx, item)
@@ -116,9 +151,9 @@ func (s *Service) reload(ctx context.Context, id string) error {
 		return err
 	}
 	if !settings.Enabled {
-		return s.replaceStopped(b, settings)
+		return errors.Join(rejected, s.replaceStopped(b, settings))
 	}
-	if b.Version != item.info.Version || !slices.Equal(b.Permissions, item.info.Permissions) {
+	if item.info.Available && (b.Version != item.info.Version || !slices.Equal(b.Permissions, item.info.Permissions)) {
 		return errPackageChanged
 	}
 	return s.start(ctx, b, settings, false)
@@ -276,7 +311,7 @@ func (s *Service) start(ctx context.Context, b bundle, settings pluginSettings, 
 	if item.worker != prior.worker {
 		// Revoked grants must end here and on agents even if the replacement cannot start.
 		s.stopPlugin(ctx, prior)
-		if prior.info.Enabled {
+		if prior.worker != nil {
 			apply()
 		}
 		if launchErr := s.launch(ctx, item); launchErr != nil {
@@ -294,7 +329,7 @@ func (s *Service) start(ctx context.Context, b bundle, settings pluginSettings, 
 	apply()
 	if item.worker != prior.worker {
 		if prior.worker == nil {
-			s.registerRoles(item, settings)
+			s.registerRoles(item, settings, save)
 		}
 		return s.startHooks(ctx, item)
 	}

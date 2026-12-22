@@ -44,8 +44,8 @@ type (
 
 const maxRegistry = 2 << 20
 
-func (s *Service) fetch(ctx context.Context, rawURL string, limit int64) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+func (s *Service) fetch(ctx context.Context, rawURL string, limit int64, timeout time.Duration) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	target, err := httpx.ValidateSafeRemoteURL(ctx, rawURL, nil)
 	if err != nil {
@@ -77,7 +77,7 @@ func (s *Service) fetch(ctx context.Context, rawURL string, limit int64) ([]byte
 }
 
 func (s *Service) readRegistry(ctx context.Context, location string) (registry, error) {
-	data, err := s.fetch(ctx, location, maxRegistry)
+	data, err := s.fetch(ctx, location, maxRegistry, 15*time.Second)
 	if err != nil {
 		return registry{}, err
 	}
@@ -105,7 +105,11 @@ func (s *Service) readRegistry(ctx context.Context, location string) (registry, 
 func (s *Service) changeRegistry(ctx context.Context, change registryChange) error {
 	s.installMu.Lock()
 	defer s.installMu.Unlock()
-	sources := slices.Clone(s.registries)
+	_, doc, configErr := readConfig[yaml.Node]()
+	if configErr != nil {
+		return configErr
+	}
+	sources := doc.registries()
 	location := strings.TrimSpace(change.URL)
 	idx := slices.IndexFunc(sources, func(r types.PluginRegistry) bool { return r.URL == location })
 	if change.Action == "add" {
@@ -145,7 +149,6 @@ func (s *Service) changeRegistry(ctx context.Context, change registryChange) err
 		}
 	}
 	if err := updateConfig(func(doc *document[yaml.Node]) {
-		doc.Registry = ""
 		doc.Registries = sources
 	}); err != nil {
 		return fmt.Errorf("save registries: %w", err)
@@ -232,12 +235,12 @@ func (s *Service) download(ctx context.Context, id string, opts installOptions) 
 	if err != nil {
 		return bundle{}, common.Classify(common.ErrValidation, err)
 	}
-	data, err := s.fetch(ctx, target.String(), plugin.MaxArchive)
+	data, err := s.fetch(ctx, target.String(), plugin.MaxArchive, 5*time.Minute)
 	if err != nil {
 		return bundle{}, common.Classify(common.ErrUnavailable, err)
 	}
 	sum := sha256.Sum256(data)
-	if hex.EncodeToString(sum[:]) != entry.SHA256 {
+	if !strings.EqualFold(hex.EncodeToString(sum[:]), entry.SHA256) {
 		return bundle{}, common.Classify(common.ErrValidation, errors.New("plugin download failed SHA-256 verification"))
 	}
 	return s.stage(data, id, &entry.manifest)
