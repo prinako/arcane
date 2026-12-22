@@ -190,6 +190,7 @@ var (
 					HTTPClient:               httpClient,
 					AppVersion:               config.Version,
 					Revision:                 config.Revision,
+					ReleaseRepository:        cfg.ReleaseRepository,
 					ContainerRegistryService: localRegistry,
 					DockerService:            localDocker,
 					EventService:             eventService,

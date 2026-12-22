@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,6 +52,8 @@ type (
 		EncryptionKey     string         `env:"ARCANE_ENCRYPTION_KEY" default:"" options:"file"`
 		AdminStaticAPIKey string         `env:"ARCANE_ADMIN_STATIC_API_KEY" default:"" options:"file"`
 		ApnsRelayUrl      string         `env:"ARCANE_APNS_RELAY_URL" default:"https://apns.getarcane.app" options:"trimTrailingSlash"`
+		// GitHub repository in owner/name format for Arcane update checks. Defaults to getarcaneapp/arcane.
+		ReleaseRepository string `env:"ARCANE_RELEASE_REPOSITORY" default:""`
 
 		OidcRoleMappings string `env:"ARCANE_OIDC_ROLE_MAPPINGS" default:"" options:"file"`
 
@@ -107,7 +110,10 @@ const (
 	AgentHealthSocket = "data/agent-health.sock"
 )
 
-var ErrDirectAgentRemoved = errors.New("direct agents were removed in v3; set ARCANE_AGENT=true and ARCANE_MANAGER_API_URL, then re-enroll from the manager")
+var (
+	ErrDirectAgentRemoved    = errors.New("direct agents were removed in v3; set ARCANE_AGENT=true and ARCANE_MANAGER_API_URL, then re-enroll from the manager")
+	releaseRepositoryPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$`)
+)
 
 func Load() (*Config, error) {
 	cfg := &Config{}
@@ -118,6 +124,7 @@ func Load() (*Config, error) {
 	cfg.Listen = strings.TrimSpace(cfg.Listen)
 	cfg.AgentListen = strings.TrimSpace(cfg.AgentListen)
 	cfg.AgentURL = strings.TrimSpace(cfg.AgentURL)
+	cfg.ReleaseRepository = strings.TrimSpace(cfg.ReleaseRepository)
 	if _, err := strconv.Atoi(cfg.Listen); err == nil {
 		return nil, fmt.Errorf("ARCANE_LISTEN=%q is a port, not an address: set ARCANE_PORT=%s or ARCANE_LISTEN=:%s", cfg.Listen, cfg.Listen, cfg.Listen)
 	}
@@ -339,6 +346,9 @@ func (c *Config) ListenAddr() string {
 func (c *Config) Validate() error {
 	if DirectAgentRequested(os.Getenv) && !c.AgentEnabled {
 		return ErrDirectAgentRemoved
+	}
+	if repo := c.ReleaseRepository; repo != "" && (!releaseRepositoryPattern.MatchString(repo) || strings.HasSuffix(repo, "/.") || strings.HasSuffix(repo, "/..")) {
+		return errors.New("ARCANE_RELEASE_REPOSITORY must be a GitHub repository in owner/name format")
 	}
 	if c.AgentListen != "" {
 		_, port, err := net.SplitHostPort(c.AgentListen)

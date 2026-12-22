@@ -444,7 +444,11 @@ func TestVersionService_GetAppVersionInfoNextChannelLabelFailureFallsBackToDiges
 }
 
 func TestVersionService_GetAppVersionInfoSuppressesOlderStableForPrerelease(t *testing.T) {
+	t.Setenv("ARCANE_RELEASE_REPOSITORY", "fork-owner/arcane")
+	configFromEnv, err := config.Load()
+	require.NoError(t, err)
 	httpClient := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		assert.Equal(t, "https://api.github.com/repos/fork-owner/arcane/releases/latest", req.URL.String())
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     make(http.Header),
@@ -458,11 +462,12 @@ func TestVersionService_GetAppVersionInfoSuppressesOlderStableForPrerelease(t *t
 	server := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(server.Close)
 	svc := NewVersionService(VersionServiceParams{
-		HTTPClient:      httpClient,
-		AppVersion:      "2.8.0-rc.1",
-		Revision:        "revision",
-		DockerService:   newVersionDockerService(t, settingsService, server),
-		SettingsService: settingsService,
+		HTTPClient:        httpClient,
+		AppVersion:        "2.8.0-rc.1",
+		Revision:          "revision",
+		ReleaseRepository: configFromEnv.ReleaseRepository,
+		DockerService:     newVersionDockerService(t, settingsService, server),
+		SettingsService:   settingsService,
 	})
 
 	info := svc.GetAppVersionInfo(t.Context())
@@ -473,6 +478,7 @@ func TestVersionService_GetAppVersionInfoSuppressesOlderStableForPrerelease(t *t
 	assert.Empty(t, info.ReleaseNotes)
 	assert.Empty(t, info.ReleaseURL)
 	assert.Empty(t, info.ReleasedAt)
+	assert.Equal(t, "https://github.com/fork-owner/arcane/releases/tag/v2.7.0", svc.ReleaseURL("v2.7.0"))
 }
 
 func TestVersionService_GetAppVersionInfoChannelCommitNotes(t *testing.T) {

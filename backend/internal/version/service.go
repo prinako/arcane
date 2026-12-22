@@ -71,6 +71,8 @@ type (
 		signInProvider           *atomic.Pointer[string]
 		version                  string
 		revision                 string
+		repoURL                  string
+		repoAPIURL               string
 	}
 
 	VersionServiceParams struct {
@@ -83,18 +85,20 @@ type (
 		SettingsService          *settingsInternal.SettingsService
 		AppVersion               string
 		Revision                 string
+		ReleaseRepository        string
 	}
 )
 
 const (
 	versionStreamPollInterval = 5 * time.Minute
 	versionTTL                = 3 * time.Hour
-	versionCheckURL           = "https://api.github.com/repos/getarcaneapp/arcane/releases/latest"
+	defaultReleaseRepository  = "getarcaneapp/arcane"
 	commitNotesTTL            = 24 * time.Hour
 	defaultRequestTimeout     = 15 * time.Second
 )
 
 func NewVersionService(p VersionServiceParams) *VersionService {
+	repository := cmp.Or(strings.TrimSpace(p.ReleaseRepository), defaultReleaseRepository)
 	var service *VersionService
 	service = &VersionService{
 		signInProvider: cmp.Or(p.SignInProvider, new(atomic.Pointer[string])),
@@ -125,6 +129,8 @@ func NewVersionService(p VersionServiceParams) *VersionService {
 		},
 		version:                  p.AppVersion,
 		revision:                 p.Revision,
+		repoURL:                  "https://github.com/" + repository,
+		repoAPIURL:               "https://api.github.com/repos/" + repository,
 		containerRegistryService: p.ContainerRegistryService,
 		dockerService:            p.DockerService,
 		eventService:             p.EventService,
@@ -173,7 +179,7 @@ func (s *VersionService) getLatestRelease(ctx context.Context) (latestRelease, e
 }
 
 func (s *VersionService) fetchLatestRelease(ctx context.Context) (latestRelease, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, versionCheckURL, http.NoBody)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.repoAPIURL+"/releases/latest", http.NoBody)
 	if err != nil {
 		return latestRelease{}, fmt.Errorf("create GitHub request: %w", err)
 	}
@@ -247,10 +253,10 @@ func (s *VersionService) normalizeVersion(ver string) string {
 
 func (s *VersionService) ReleaseURL(localVersion string) string {
 	if strings.TrimSpace(localVersion) == "" {
-		return "https://github.com/getarcaneapp/arcane/releases/latest"
+		return s.repoURL + "/releases/latest"
 	}
 
-	return "https://github.com/getarcaneapp/arcane/releases/tag/" + kit.EnsurePrefix(localVersion, "v")
+	return s.repoURL + "/releases/tag/" + kit.EnsurePrefix(localVersion, "v")
 }
 
 func (s *VersionService) GetVersionInformation(ctx context.Context, currentVersion string) (*types.VersionCheck, error) {
@@ -366,7 +372,7 @@ func (s *VersionService) GetAppVersionInfo(ctx context.Context) *types.VersionIn
 				NewestDigest:    info.NewestDigest,
 				NewestVersion:   info.NewestVersion,
 				UpdateAvailable: info.UpdateAvailable,
-				ReleaseURL:      (repoURL + "/compare/" + s.revision + "..." + next.Revision),
+				ReleaseURL:      s.repoURL + "/compare/" + s.revision + "..." + next.Revision,
 				ReleaseNotes:    s.commitNotes(ctx, s.revision, next.Revision),
 			}
 		case isSemver:
