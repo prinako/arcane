@@ -55,10 +55,12 @@ type (
 		api     *authz.OperationRecorder
 
 		stops      map[string]func()
+		uploads    map[string]bundle
 		syncLocks  concurrency.KeyedMutex
 		registries []types.PluginRegistry
 		fleetMu    sync.RWMutex
 		mu         sync.RWMutex
+		storageMu  sync.RWMutex
 		installMu  sync.Mutex
 		manager    bool
 	}
@@ -85,6 +87,7 @@ type (
 
 const (
 	directory       = "data/plugins"
+	replacedPrefix  = ".replaced-"
 	currentPlatform = runtime.GOOS + "-" + runtime.GOARCH
 )
 
@@ -110,6 +113,7 @@ func NewService(p Params) (*Service, error) {
 		client:     client,
 		plugins:    make(map[string]installed),
 		stops:      make(map[string]func()),
+		uploads:    make(map[string]bundle),
 		manager:    !p.Config.AgentEnabled,
 		registries: doc.registries(),
 	}
@@ -131,6 +135,27 @@ func NewService(p Params) (*Service, error) {
 
 func (s *Service) discover(configured map[string]pluginSettings) {
 	ctx := s.deps.Context
+	for id, settings := range configured {
+		replaced := filepath.Join(directory, replacedPrefix+id)
+		if _, statErr := os.Lstat(replaced); !plugin.ValidID.MatchString(id) || statErr != nil {
+			continue
+		}
+		b, err := s.localBundle(id)
+		if err == nil {
+			_, err = s.load(b, settings)
+		}
+		if err == nil {
+			if removeErr := os.RemoveAll(replaced); removeErr != nil {
+				slog.WarnContext(ctx, "Old plugin files left behind after update", "pluginId", id, "path", replaced, "error", removeErr)
+			}
+			continue
+		}
+		if restoreErr := restoreReplaced(id); restoreErr != nil {
+			slog.ErrorContext(ctx, "Cannot restore plugin after an interrupted update", "pluginId", id, "error", restoreErr)
+			continue
+		}
+		slog.WarnContext(ctx, "Restored plugin after an interrupted update", "pluginId", id)
+	}
 	entries, err := os.ReadDir(directory)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		slog.ErrorContext(ctx, "Cannot read plugins directory", "error", err)
@@ -151,9 +176,15 @@ func (s *Service) discover(configured map[string]pluginSettings) {
 		settings := configured[id]
 		var digest string
 		if found[id] {
-			b, loadErr := localBundle(id)
+			b, loadErr := s.localBundle(id)
+			digest = b.fullDigest
 			if loadErr == nil {
 				digest = b.digest()
+				if !s.manager {
+					if trimErr := b.trim(filepath.Join(directory, id)); trimErr != nil {
+						slog.WarnContext(ctx, "Cannot remove plugin files for other platforms", "pluginId", id, "error", trimErr)
+					}
+				}
 				s.plugins[id], loadErr = s.load(b, settings)
 			}
 			if loadErr == nil {
@@ -198,7 +229,7 @@ func (s *Service) load(b bundle, settings pluginSettings) (installed, error) {
 	prior := s.lookup(m.ID)
 	worker := prior.worker
 	// Running workers, jobs and event subscriptions keep the settings they started with.
-	if worker == nil || worker.current.Load() == nil || !prior.runsWith(settings) {
+	if worker == nil || worker.current.Load() == nil || prior.digest != b.digest() || !prior.runsWith(settings) {
 		worker = &process{dir: filepath.Join(directory, m.ID), target: currentPlatform, done: make(chan struct{})}
 	}
 	return installed{
