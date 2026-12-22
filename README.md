@@ -32,6 +32,12 @@ For setup instructions, configuration details, and development guides, visit the
 
 Learn how to [install and build plugins](https://getarcane.app/docs/plugins) or browse the [community plugins](https://github.com/getarcaneapp/plugins).
 
+## Build images from a fork
+
+With the [build workflow](.github/workflows/build-images.yml) on your fork's default branch, open **Actions → Build Arcane Images → Run workflow** and select the branch you want to build. Enable Actions on the fork if GitHub prompts you.
+
+The workflow builds manager and agent images for `linux/amd64`, `linux/arm64`, and `linux/arm/v7`. Select **publish** to push both images to GitHub Container Registry. The run summary shows the exact image tags, which look like `ghcr.io/owner/repo/manager:sha-<commit>` and `ghcr.io/owner/repo/agent:sha-<commit>`. Published packages are private by default. Authenticate to GHCR before pulling them, or change their visibility in the package settings.
+
 ## Sponsors
 
 This project is supported by the following amazing people:
