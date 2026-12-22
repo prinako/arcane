@@ -38,6 +38,8 @@ With the [build workflow](.github/workflows/build-images.yml) on your fork's def
 
 The workflow builds manager and agent images for `linux/amd64`, `linux/arm64`, and `linux/arm/v7`. Select **publish** to push both images to GitHub Container Registry. The run summary shows the exact image tags, which look like `ghcr.io/owner/repo/manager:sha-<commit>` and `ghcr.io/owner/repo/agent:sha-<commit>`. Published packages are private by default. Authenticate to GHCR before pulling them, or change their visibility in the package settings.
 
+Publishing a GitHub release or prerelease also builds both images from the tagged commit. To push those builds to GHCR automatically, set the repository variable `ARCANE_PUBLISH_RELEASE_IMAGES` to `true` under **Settings → Secrets and variables → Actions → Variables**. Release builds use the GitHub release tag as the image tag when Docker accepts it and fall back to `sha-<commit>` otherwise. Make sure the release tag includes the build workflow.
+
 ## Sponsors
 
 This project is supported by the following amazing people:

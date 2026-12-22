@@ -1,6 +1,8 @@
 name: Build Arcane Images
 
 on:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       publish:
@@ -19,6 +21,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      PUBLISH_IMAGES: ${{ inputs.publish == true || (github.event_name == 'release' && vars.ARCANE_PUBLISH_RELEASE_IMAGES == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -42,12 +46,17 @@ jobs:
         env:
           REPOSITORY: ${{ github.repository }}
           IMAGE: ${{ matrix.image }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          echo "tag=ghcr.io/${REPOSITORY,,}/${IMAGE}:sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          tag="sha-${GITHUB_SHA}"
+          if [[ "$RELEASE_TAG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]; then
+            tag="$RELEASE_TAG"
+          fi
+          echo "tag=ghcr.io/${REPOSITORY,,}/${IMAGE}:${tag}" >> "$GITHUB_OUTPUT"
           echo "build-time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Sign in to GitHub Container Registry
-        if: inputs.publish
+        if: env.PUBLISH_IMAGES == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -60,7 +69,7 @@ jobs:
           context: .
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64,linux/arm64,linux/arm/v7
-          push: ${{ inputs.publish }}
+          push: ${{ env.PUBLISH_IMAGES }}
           tags: ${{ steps.image.outputs.tag }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           build-args: |
@@ -70,7 +79,7 @@ jobs:
           cache-to: type=gha,scope=arcane-${{ matrix.image }},mode=max,ignore-error=true
 
       - name: Show published image
-        if: inputs.publish
+        if: env.PUBLISH_IMAGES == 'true'
         env:
           IMAGE_REF: ${{ steps.image.outputs.tag }}
         run: printf 'Published `%s`\n' "$IMAGE_REF" >> "$GITHUB_STEP_SUMMARY"
