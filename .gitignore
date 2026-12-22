@@ -66,3 +66,4 @@ inspections/**
 
 # inlang plugin cache (refetched on every Paraglide build)
 frontend/project.inlang/cache/
+coverage
