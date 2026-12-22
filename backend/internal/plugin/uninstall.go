@@ -15,6 +15,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"getarcane.dev/arcane/v3/internal/common"
+	"getarcane.dev/arcane/v3/pkg/agent"
 	"getarcane.dev/types/v3"
 	"getarcane.dev/types/v3/plugin"
 )
@@ -51,6 +52,10 @@ func (s *Service) uninstall(ctx context.Context, in uninstallInput) ([]types.Env
 	if listErr != nil {
 		return nil, listErr
 	}
+	environments, listErr := s.deps.Environments.ListVisibleEnvironments(ctx)
+	if listErr != nil {
+		return nil, listErr
+	}
 	_, doc, err := readConfig[pluginSettings]()
 	if err != nil {
 		return nil, err
@@ -64,8 +69,13 @@ func (s *Service) uninstall(ctx context.Context, in uninstallInput) ([]types.Env
 	}
 	previous := make(map[string]string)
 	pendingAgents := slices.Clone(agents)
+	for _, env := range environments {
+		if env.ID != types.LocalDockerEnvironmentID && !slices.Contains(agents, env.ID) {
+			pendingAgents = append(pendingAgents, env.ID)
+		}
+	}
 	for _, agent := range prior.Agents {
-		if !slices.Contains(agents, agent) {
+		if !slices.Contains(pendingAgents, agent) {
 			pendingAgents = append(pendingAgents, agent)
 		}
 		if old := prior.digestFor(agent); old != digest {
@@ -87,7 +97,9 @@ func (s *Service) removeRemote(ctx context.Context, envID, id, digest string) er
 	}
 	path := agentPlugins + "/" + id + "?digest=" + url.QueryEscape(digest)
 	if err := s.deps.Environments.ProxyJSONRequest(ctx, envID, http.MethodDelete, path, nil, nil); err != nil {
-		return err
+		if statusErr, ok := errors.AsType[*agent.StatusError](err); !ok || statusErr.StatusCode != http.StatusConflict {
+			return err
+		}
 	}
 	if digest == localRemoval {
 		return nil
@@ -137,6 +149,14 @@ func (s *Service) removeLocal(ctx context.Context, id, digest string, pending pe
 			return errDifferentPackage
 		}
 	}
+	if s.manager {
+		if _, _, err := readConfig[yaml.Node](); err != nil {
+			return err
+		}
+		if err := s.syncRoles(ctx, id, map[string][]string{}, false); err != nil {
+			return fmt.Errorf("remove plugin roles: %w", err)
+		}
+	}
 	if err := updateConfig(func(doc *document[yaml.Node]) {
 		delete(doc.Plugins, id)
 		if doc.SignInProvider == id {
@@ -150,6 +170,11 @@ func (s *Service) removeLocal(ctx context.Context, id, digest string, pending pe
 		}
 	}); err != nil {
 		return fmt.Errorf("save plugin settings: %w", err)
+	}
+	if s.manager {
+		if err := s.deps.KV.Delete(ctx, rolesPrefix+id); err != nil {
+			return fmt.Errorf("remove plugin role records: %w", err)
+		}
 	}
 	if active := s.deps.Config.SignInProvider.Load(); active != nil && *active == id {
 		s.deps.Config.SignInProvider.Store(nil)

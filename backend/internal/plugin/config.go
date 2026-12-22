@@ -20,7 +20,6 @@ type (
 		PendingRemovals map[string]pendingRemoval `yaml:"pendingRemovals,omitempty"`
 		SignInProvider  string                    `yaml:"signInProvider,omitempty"`
 		Plugins         map[string]T              `yaml:"plugins"`
-		Registry        string                    `yaml:"registry,omitempty"`
 		Registries      []types.PluginRegistry    `yaml:"registries,omitempty"`
 	}
 
@@ -61,22 +60,22 @@ func readConfig[T any]() (string, document[T], error) {
 		if name != "" {
 			return "", document[T]{}, errors.New("use only one of plugins.yaml and plugins.yml")
 		}
+		name = path
+		var root yaml.Node
+		if yaml.Unmarshal(data, &root) == nil && root.IsZero() {
+			continue
+		}
 		if parseErr := yaml.Load(data, &doc, yaml.WithKnownFields()); parseErr != nil {
 			return "", document[T]{}, fmt.Errorf("parse plugin settings: %w", parseErr)
 		}
-		name = path
 	}
 	return cmp.Or(name, "data/plugins.yaml"), doc, nil
 }
 
 func (doc document[T]) registries() []types.PluginRegistry {
-	sources := doc.Registries
-	if doc.Registry != "" {
-		sources = append([]types.PluginRegistry{{URL: doc.Registry, Enabled: true}}, sources...)
-	}
-	seen := make(map[string]bool, len(sources))
-	registries := make([]types.PluginRegistry, 0, len(sources))
-	for _, source := range sources {
+	seen := make(map[string]bool, len(doc.Registries))
+	registries := make([]types.PluginRegistry, 0, len(doc.Registries))
+	for _, source := range doc.Registries {
 		location := strings.TrimSpace(source.URL)
 		if location == "" || seen[location] {
 			continue
