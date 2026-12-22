@@ -40,6 +40,8 @@ The workflow builds manager and agent images for `linux/amd64`, `linux/arm64`, a
 
 Publishing a GitHub release or prerelease also builds both images from the tagged commit. To push those builds to GHCR automatically, set the repository variable `ARCANE_PUBLISH_RELEASE_IMAGES` to `true` under **Settings → Secrets and variables → Actions → Variables**. Release builds use the GitHub release tag as the image tag when Docker accepts it and fall back to `sha-<commit>` otherwise. Make sure the release tag includes the build workflow.
 
+To check for updates from your fork, set `ARCANE_RELEASE_REPOSITORY=owner/repo` in the deployment's `.env`. With Docker Compose, pass it to the Arcane service using `env_file: .env` or an `environment` entry such as `ARCANE_RELEASE_REPOSITORY: ${ARCANE_RELEASE_REPOSITORY:-}`. Set it on each manager or agent that should use the fork. Leave it unset to use `getarcaneapp/arcane`. Set the service's `image` separately to pull from your fork's registry.
+
 ## Sponsors
 
 This project is supported by the following amazing people:

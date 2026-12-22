@@ -33,11 +33,6 @@ type (
 	}
 )
 
-const (
-	repoURL              = "https://github.com/getarcaneapp/arcane"
-	commitCompareURLBase = "https://api.github.com/repos/getarcaneapp/arcane/compare/"
-)
-
 var (
 	commitSHAPattern      = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 	conventionalPattern   = regexp.MustCompile(`^\w+(\([^)]*\))?!?: `)
@@ -76,7 +71,7 @@ func (s *VersionService) commitNotes(ctx context.Context, base, head string) str
 		if fetchErr != nil {
 			return "", false, fetchErr
 		}
-		return formatCommitNotes(comparison, (repoURL + "/compare/" + base + "..." + head)), true, nil
+		return formatCommitNotes(comparison, s.repoURL, key), true, nil
 	})
 	if err != nil || !found {
 		slog.WarnContext(ctx, "Failed to build commit release notes", "range", key, "error", err)
@@ -86,7 +81,7 @@ func (s *VersionService) commitNotes(ctx context.Context, base, head string) str
 }
 
 func (s *VersionService) fetchCommitComparison(ctx context.Context, commitRange string) (commitComparison, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, commitCompareURLBase+commitRange, http.NoBody)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.repoAPIURL+"/compare/"+commitRange, http.NoBody)
 	if err != nil {
 		return commitComparison{}, fmt.Errorf("create GitHub compare request: %w", err)
 	}
@@ -108,7 +103,7 @@ func (s *VersionService) fetchCommitComparison(ctx context.Context, commitRange 
 	return comparison, nil
 }
 
-func formatCommitNotes(comparison commitComparison, diffURL string) string {
+func formatCommitNotes(comparison commitComparison, repoURL, commitRange string) string {
 	grouped := make(map[string][]string, len(commitGroupOrder))
 	for _, c := range slices.Backward(comparison.Commits) {
 		subject := strings.TrimSpace(strings.SplitN(c.Commit.Message, "\n", 2)[0])
@@ -123,7 +118,7 @@ func formatCommitNotes(comparison commitComparison, diffURL string) string {
 		}
 		grouped[group] = append(grouped[group], fmt.Sprintf("- %s (%s%s)",
 			pullRequestRefPattern.ReplaceAllString(subject, ""),
-			commitLink(pullRequestRefPattern.FindStringSubmatch(subject), c.SHA),
+			commitLink(repoURL, pullRequestRefPattern.FindStringSubmatch(subject), c.SHA),
 			kit.Ternary(c.Author.Login != "", " by @"+c.Author.Login, "")))
 	}
 
@@ -135,12 +130,12 @@ func formatCommitNotes(comparison commitComparison, diffURL string) string {
 		fmt.Fprintf(&notes, "### %s\n\n%s\n\n", group, strings.Join(grouped[group], "\n"))
 	}
 	if notes.Len() > 0 && comparison.TotalCommits > len(comparison.Commits) {
-		fmt.Fprintf(&notes, "[And %d more commits](%s)\n", comparison.TotalCommits-len(comparison.Commits), diffURL)
+		fmt.Fprintf(&notes, "[And %d more commits](%s/compare/%s)\n", comparison.TotalCommits-len(comparison.Commits), repoURL, commitRange)
 	}
 	return strings.TrimSpace(notes.String())
 }
 
-func commitLink(pr []string, sha string) string {
+func commitLink(repoURL string, pr []string, sha string) string {
 	if pr != nil {
 		return fmt.Sprintf("[#%s](%s/pull/%s)", pr[2], repoURL, pr[2])
 	}
