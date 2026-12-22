@@ -106,5 +106,5 @@ jobs:
           IMAGE_TAGS: ${{ steps.image.outputs.tags }}
         run: |
           while IFS= read -r tag; do
-            printf '- `%s`\n' "$tag"
+            printf -- '- `%s`\n' "$tag"
           done <<< "$IMAGE_TAGS" >> "$GITHUB_STEP_SUMMARY"
