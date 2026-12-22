@@ -64,7 +64,7 @@ jobs:
           fi
 
           tags=("${image}:${tag}")
-          if [[ "$RELEASE_PRERELEASE" == false && "$version" != dev && "${version%%+*}" != *-* ]]; then
+          if [[ "$RELEASE_PRERELEASE" == false && "$version" != dev ]]; then
             tags+=("${image}:latest")
           fi
 
