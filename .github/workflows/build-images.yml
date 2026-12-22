@@ -22,7 +22,8 @@ jobs:
       contents: read
       packages: write
     env:
-      PUBLISH_IMAGES: ${{ inputs.publish == true || (github.event_name == 'release' && vars.ARCANE_PUBLISH_RELEASE_IMAGES == 'true') }}
+      PUBLISH_IMAGES: ${{ inputs.publish == true || github.event_name == 'release'}}
+      # PUBLISH_IMAGES: ${{ inputs.publish == true || (github.event_name == 'release' && vars.ARCANE_PUBLISH_RELEASE_IMAGES == 'true') }}
     strategy:
       fail-fast: false
       matrix:
