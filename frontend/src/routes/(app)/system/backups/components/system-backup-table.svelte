@@ -1,8 +1,13 @@
 <script lang="ts">
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
 	import type { Snippet } from 'svelte';
 
 	import ArcaneTable from '#lib/components/arcane-table/arcane-table.svelte';
-	import { backupRunColumns, backupRunMobileFields, backupManagementBadge } from '#lib/components/arcane-table/backup-columns.js';
+	import {
+		backupRunColumns,
+		backupRunMobileFields,
+		backupManagementBadge
+	} from '#lib/components/arcane-table/backup-columns.js';
 	import BackupDestinationCell from '#lib/components/arcane-table/cells/backup-destination-cell.svelte';
 	import BackupManagementCell from '#lib/components/arcane-table/cells/backup-management-cell.svelte';
 	import BackupSizeCell from '#lib/components/arcane-table/cells/backup-size-cell.svelte';
@@ -18,7 +23,6 @@
 		type MobileFieldVisibility
 	} from '#lib/components/arcane-table/index.js';
 	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import {
 		BackupIcon,
 		RestartIcon,
@@ -35,10 +39,9 @@
 	import { systemBackupService } from '#lib/services/system-backup-service.js';
 	import { volumeBackupService } from '#lib/services/volume-backup-service.js';
 	import { environmentStore, LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
-	import type { SystemVolumeBackupHistoryEntry } from '#lib/types/backup.js';
-	import type { Paginated } from '#lib/types/base.js';
-	import { GLOBAL_SCOPE } from '#lib/types/role.js';
+	import type { PaginatedSystemVolumeBackupHistoryEntry, SystemVolumeBackupHistoryEntry } from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
+	import { GLOBAL_SCOPE } from '#lib/types/ui/role.js';
 	import { hasPermission, isGlobalAdmin } from '#lib/utils/auth.js';
 	import {
 		backupBulkRemoveOptions,
@@ -71,7 +74,7 @@
 		loading,
 		refreshError
 	}: {
-		backups: EnvironmentPage<Paginated<SystemVolumeBackupHistoryEntry>>;
+		backups: EnvironmentPage<PaginatedSystemVolumeBackupHistoryEntry>;
 		localDockerDisabled: boolean;
 		requestOptions: SearchPaginationSortRequest;
 		onRetry: () => Promise<unknown>;
@@ -89,7 +92,7 @@
 		refreshError: unknown;
 	} = $props();
 
-	let mobileFieldVisibility = $state<Record<string, boolean>>({});
+	let mobileFieldVisibility = $state.raw<Record<string, boolean>>({});
 	const canUploadBackups = $derived(hasPermission('system-backups:upload', GLOBAL_SCOPE));
 	const canDeleteBackups = $derived(hasPermission('system-backups:delete', GLOBAL_SCOPE));
 	const canRestoreBackups = $derived(isGlobalAdmin());
@@ -132,7 +135,8 @@
 
 	function deleteRow(row: BackupRow): Promise<unknown> {
 		if (row.resourceType === 'system') return systemBackupService.delete(row.environmentId, row.id, '');
-		if (row.resourceType === 'project') return projectService.deleteBackup(row.resourceId ?? '', row.id, row.environmentId);
+		if (row.resourceType === 'project')
+			return projectService.deleteBackup(row.resourceId ?? '', row.id, row.environmentId);
 		return volumeBackupService.deleteBackup(row.id, row.environmentId);
 	}
 
@@ -179,9 +183,11 @@
 {#snippet TriggerCell({ item }: { item: BackupRow })}<BackupTriggerCell trigger={item.trigger} />{/snippet}
 {#snippet DestinationCell({ item }: { item: BackupRow })}<BackupDestinationCell {item} />{/snippet}
 {#snippet SizeCell({ item }: { item: BackupRow })}<BackupSizeCell size={item.size} />{/snippet}
-{#snippet ErrorCell({ item }: { item: BackupRow })}<span class="max-w-72 truncate text-destructive">
+{#snippet ErrorCell({ item }: { item: BackupRow })}
+	<span class="max-w-72 truncate text-destructive">
 		{item.error || '-'}
-	</span>{/snippet}
+	</span>
+{/snippet}
 
 {#snippet RestoreItem(item: BackupRow, unavailable: boolean, restore: (item: BackupRow) => void)}
 	<DropdownMenu.Item onclick={() => restore(item)} disabled={unavailable || item.status !== 'succeeded'}>
@@ -204,7 +210,7 @@
 			{/if}
 			{#if canUploadBackups && item.localSnapshotId && !item.remoteSnapshotId}
 				<DropdownMenu.Item onclick={() => onUpload(item)} disabled={unavailable}>
-					<UploadIcon class="size-4" />{m.backups_upload_s3()}
+					<UploadIcon class="size-4" />{m.backups_upload_remote()}
 				</DropdownMenu.Item>
 			{/if}
 			{#if canDeleteBackups}
@@ -214,7 +220,10 @@
 			{const canRestoreAsNew = $derived(hasPermission('projects:create', item.environmentId))}
 			<!-- A deleted project's page is gone, so its retained backups are restored or deleted from here. -->
 			{#if canRestoreAsNew}
-				<DropdownMenu.Item onclick={() => onRestoreProjectAsNew(item)} disabled={unavailable || item.status !== 'succeeded'}>
+				<DropdownMenu.Item
+					onclick={() => onRestoreProjectAsNew(item)}
+					disabled={unavailable || item.status !== 'succeeded'}
+				>
 					<CopyIcon class="size-4" />{m.restore_as_new_project()}
 				</DropdownMenu.Item>
 			{/if}
@@ -241,7 +250,13 @@
 	</RowActionsMenu>
 {/snippet}
 
-{#snippet MobileCard({ item, mobileFieldVisibility }: { item: BackupRow; mobileFieldVisibility: MobileFieldVisibility })}
+{#snippet MobileCard({
+	item,
+	mobileFieldVisibility
+}: {
+	item: BackupRow;
+	mobileFieldVisibility: MobileFieldVisibility;
+})}
 	<UniversalMobileCard
 		{item}
 		icon={{ component: BackupIcon, variant: 'blue' }}

@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
+	import { CopyButton } from '@getarcaneapp/ui/copy-button';
+	import { cn } from '@getarcaneapp/ui/utils';
+
 	import { ExpandIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { cn } from '#lib/utils.js';
 	import { withOccurrenceKeys } from '#lib/utils/formatting.js';
 
 	import { createLogTailAttachment, parseUpgradeLogLine } from './upgrade-job';
@@ -24,7 +25,9 @@
 	} = $props();
 
 	let raw = $state(false);
-	const parsedLogs = $derived(withOccurrenceKeys(logs).map(({ value, key }) => ({ key, ...parseUpgradeLogLine(value) })));
+	const parsedLogs = $derived(
+		withOccurrenceKeys(logs).map(({ value, key }) => ({ key, ...parseUpgradeLogLine(value) }))
+	);
 	const followLogTail = createLogTailAttachment(() => logs.length);
 </script>
 
@@ -67,7 +70,9 @@
 			class={cn('min-h-0 overflow-y-auto px-3 py-3 font-mono text-xs-plus leading-relaxed wrap-anywhere', contentClass)}
 		>
 			{#each parsedLogs as entry, index (entry.key)}
-				{const live = $derived(active && index === parsedLogs.length - 1 && (entry.level === 'info' || entry.level === 'pull'))}
+				{const live = $derived(
+					active && index === parsedLogs.length - 1 && (entry.level === 'info' || entry.level === 'pull')
+				)}
 				<div
 					class={cn(
 						'rounded-md px-2 py-1',
@@ -79,12 +84,17 @@
 					{#if !raw && entry.summary}
 						<details>
 							<summary class="flex cursor-pointer items-baseline gap-3 rounded-sm hover:bg-muted/50 sm:gap-4">
-								{#if entry.summary.time}<span class="shrink-0 text-muted-foreground tabular-nums">{entry.summary.time}</span>{/if}
+								{#if entry.summary.time}
+									<span class="shrink-0 text-muted-foreground tabular-nums">{entry.summary.time}</span>
+								{/if}
 								<span class={entry.summary.class}>
 									<span class={live ? 'shimmer font-medium shimmer-color-primary' : undefined}>
 										{entry.summary.message}
 									</span>{#if entry.summary.context}
-										<span class={entry.level === 'info' ? 'text-(--syntax-string)' : ''}>{` ${entry.summary.context}`}</span>{/if}
+										<span class={entry.level === 'info' ? 'text-(--syntax-string)' : ''}>
+											{` ${entry.summary.context}`}
+										</span>
+									{/if}
 								</span>
 							</summary>
 							<div class="my-2 border-l-2 border-primary/40 pl-3 text-xs">{@render original(entry)}</div>

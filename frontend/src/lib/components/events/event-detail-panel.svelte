@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import * as CodeBlock from '#lib/components/ui/code-block/index.js';
-	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as CodeBlock from '@getarcaneapp/ui/code-block';
+	import { CopyButton } from '@getarcaneapp/ui/copy-button';
+
 	import { useHighlightedCode } from '#lib/hooks/use-highlighted-code.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { Event } from '#lib/types/event.js';
+	import type { Event } from '#lib/types/api.js';
 
 	import { flattenMetadata, stringifyForDisplay } from './event-metadata';
 
@@ -52,7 +53,11 @@
 					{@render resourceCell(m.events_resource_id_label(), event.resourceId, m.events_copy_resource_id_title())}
 				{/if}
 				{#if event.resourceName}
-					{@render resourceCell(m.events_resource_name_label(), event.resourceName, m.events_copy_resource_name_title())}
+					{@render resourceCell(
+						m.events_resource_name_label(),
+						event.resourceName,
+						m.events_copy_resource_name_title()
+					)}
 				{/if}
 			</div>
 		{/if}

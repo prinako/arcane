@@ -1,15 +1,21 @@
-import type { Paginated } from '#lib/types/base.js';
-import type { Template, TemplateContent, TemplateRegistry, TemplateRemoteRegistry } from '#lib/types/template.js';
+import type {
+	PaginatedTemplate,
+	Template,
+	TemplateBody,
+	TemplateContent,
+	TemplateRegistry,
+	TemplateRegistryBody,
+	TemplateRemoteRegistry
+} from '#lib/types/api.js';
 import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
-import type { TemplateCreate, TemplateRegistryCreate, TemplateRegistryUpdate, TemplateUpdate } from '#lib/types/ui/template.js';
 import { transformPaginationParams } from '#lib/utils/tables.js';
 
 import BaseAPIService from './api-service';
 
 class TemplateService extends BaseAPIService {
-	async getTemplates(options?: SearchPaginationSortRequest): Promise<Paginated<Template>> {
+	async getTemplates(options?: SearchPaginationSortRequest): Promise<PaginatedTemplate> {
 		const params = transformPaginationParams(options);
-		const response = await this.api.get<Paginated<Template>>('/templates', { params });
+		const response = await this.api.get<PaginatedTemplate>('/templates', { params });
 		return response.data;
 	}
 
@@ -38,7 +44,12 @@ class TemplateService extends BaseAPIService {
 		envTemplate: string;
 	}> {
 		const response = await this.api.get<{
-			data?: Partial<{ composeTemplate: string; swarmStackTemplate: string; swarmStackEnvTemplate: string; envTemplate: string }>;
+			data?: Partial<{
+				composeTemplate: string;
+				swarmStackTemplate: string;
+				swarmStackEnvTemplate: string;
+				envTemplate: string;
+			}>;
 		}>('/templates/default');
 		const data = response.data?.data;
 		return {
@@ -57,22 +68,26 @@ class TemplateService extends BaseAPIService {
 	}
 
 	async getRegistries(): Promise<TemplateRegistry[]> {
-		const response = await this.api.get<{ data?: TemplateRegistry[]; registries?: TemplateRegistry[] }>('/templates/registries');
+		const response = await this.api.get<{ data?: TemplateRegistry[]; registries?: TemplateRegistry[] }>(
+			'/templates/registries'
+		);
 		const out = response.data?.data ?? response.data?.registries ?? response.data;
 		return Array.isArray(out) ? out : [];
 	}
 
-	async addRegistry(registry: TemplateRegistryCreate): Promise<TemplateRegistry> {
+	async addRegistry(registry: TemplateRegistryBody): Promise<TemplateRegistry> {
 		const response = await this.api.post<{ data?: TemplateRegistry }>('/templates/registries', registry);
 		return response.data?.data ?? (response.data as TemplateRegistry);
 	}
 
-	async updateRegistry(id: string, registry: TemplateRegistryUpdate): Promise<void> {
+	async updateRegistry(id: string, registry: TemplateRegistryBody): Promise<void> {
 		await this.api.patch(`/templates/registries/${id}`, registry);
 	}
 
 	async fetchRegistry(url: string): Promise<TemplateRemoteRegistry> {
-		const response = await this.api.get<{ data?: TemplateRemoteRegistry }>(`/templates/fetch?url=${encodeURIComponent(url)}`);
+		const response = await this.api.get<{ data?: TemplateRemoteRegistry }>(
+			`/templates/fetch?url=${encodeURIComponent(url)}`
+		);
 		const manifest = response.data?.data ?? (response.data as TemplateRemoteRegistry);
 		if (!manifest || typeof manifest !== 'object' || !manifest.name || !Array.isArray(manifest.templates)) {
 			throw new Error('Invalid registry format: missing required fields (name, templates)');
@@ -84,7 +99,7 @@ class TemplateService extends BaseAPIService {
 		await this.api.delete(`/templates/registries/${id}`);
 	}
 
-	async updateTemplate(id: string, template: TemplateUpdate): Promise<Template> {
+	async updateTemplate(id: string, template: TemplateBody): Promise<Template> {
 		const response = await this.api.patch<{ data: Template }>(`/templates/${encodeURIComponent(id)}`, template);
 		return response.data?.data;
 	}
@@ -93,7 +108,7 @@ class TemplateService extends BaseAPIService {
 		await this.api.delete(`/templates/${encodeURIComponent(id)}`);
 	}
 
-	async createTemplate(template: TemplateCreate): Promise<Template> {
+	async createTemplate(template: TemplateBody): Promise<Template> {
 		const response = await this.api.post<{ data: Template }>('/templates', template);
 		return response.data?.data;
 	}

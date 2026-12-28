@@ -2,6 +2,7 @@
 	import { z } from 'zod/v4';
 
 	import { m } from '#lib/paraglide/messages.js';
+	import type { DashboardWidgetConfig } from '#lib/types/api.js';
 	import type { CustomDashboardWidgetType } from '#lib/types/ui/user.js';
 	import { createForm } from '#lib/utils/settings.svelte.js';
 
@@ -23,14 +24,20 @@
 		return z
 			.object({
 				type: z.enum(WIDGET_OPTIONS.map((option) => option.type)),
-				title: z.string().max(MAX_TITLE_LENGTH, m.common_max_length({ field: m.title(), maxLength: MAX_TITLE_LENGTH })),
+				title: z
+					.string()
+					.trim()
+					.max(MAX_TITLE_LENGTH, m.common_max_length({ field: m.title(), maxLength: MAX_TITLE_LENGTH })),
 				environmentIds: z.array(z.string()),
 				resourceKind: z.enum(RESOURCE_KIND_KEYS).nullable(),
 				resourceId: z.string(),
-				search: z.string().max(MAX_SEARCH_LENGTH, m.common_max_length({ field: m.search(), maxLength: MAX_SEARCH_LENGTH })),
+				search: z
+					.string()
+					.trim()
+					.max(MAX_SEARCH_LENGTH, m.common_max_length({ field: m.search(), maxLength: MAX_SEARCH_LENGTH })),
 				filters: z.record(z.string(), z.string()),
 				display: z.enum(['count', 'list']).nullable(),
-				limit: z.number({ error: limitError }).int(limitError).min(1, limitError).max(MAX_RESOURCE_LIMIT, limitError).nullable()
+				limit: z.int(limitError).min(1, limitError).max(MAX_RESOURCE_LIMIT, limitError).nullable()
 			})
 			.check((ctx) => {
 				const value = ctx.value;
@@ -53,11 +60,11 @@
 </script>
 
 <script lang="ts">
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
-	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
-	import * as ResponsiveDialog from '#lib/components/ui/responsive-dialog/index.js';
-	import type { DashboardWidgetConfig } from '#lib/types/user.js';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Label } from '@getarcaneapp/ui/label';
+	import * as RadioGroup from '@getarcaneapp/ui/radio-group';
+	import * as ResponsiveDialog from '@getarcaneapp/ui/responsive-dialog';
+
 	import {
 		createDashboardWidget,
 		DASHBOARD_WIDGET_TYPES,
@@ -91,7 +98,7 @@
 		};
 	}
 
-	const form = createForm<WidgetFormSchema>(widgetFormSchema(), formValues('resourceQuery'));
+	const form = createForm(widgetFormSchema(), formValues('resourceQuery'));
 	const type = $derived(form.inputs.type.value);
 
 	export function show(widget?: DashboardWidget) {
@@ -144,11 +151,14 @@
 					class="mt-2"
 					value={type}
 					onValueChange={(value) =>
-						(form.inputs.type.value = WIDGET_OPTIONS.find((option) => option.type === value)?.type ?? type)}
+						(form.inputs.type.value = WIDGET_OPTIONS.find((option) => option.type === value)?.type ?? type)
+					}
 				>
 					<div class="grid gap-2">
 						{#each WIDGET_OPTIONS as option (option.type)}
-							<label class="flex cursor-pointer items-start gap-3 rounded-md border border-border/50 p-3 hover:bg-accent/40">
+							<label
+								class="flex cursor-pointer items-start gap-3 rounded-md border border-border/50 p-3 hover:bg-accent/40"
+							>
 								<RadioGroup.Item value={option.type} class="mt-0.5" />
 								<div class="grid gap-1 leading-none">
 									<span class="text-sm font-medium">{DASHBOARD_WIDGET_TYPES[option.type].label()}</span>
@@ -162,7 +172,11 @@
 		{:else if type === 'resourceQuery'}
 			<ResourceQueryConfig {form} />
 		{:else if type === 'resource'}
-			<WidgetTargetConfig {form} kinds={['containers', 'projects']} titlePlaceholder={DASHBOARD_WIDGET_TYPES.resource.label()} />
+			<WidgetTargetConfig
+				{form}
+				kinds={['containers', 'projects']}
+				titlePlaceholder={DASHBOARD_WIDGET_TYPES.resource.label()}
+			/>
 		{:else if type === 'environment'}
 			<WidgetTargetConfig {form} kinds={[]} titlePlaceholder={DASHBOARD_WIDGET_TYPES.environment.label()} />
 		{:else}

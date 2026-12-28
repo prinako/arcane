@@ -61,6 +61,7 @@ var (
 		"containerStats":   {minW: 4, minH: 5, maxH: 12, multi: true},
 		"containerLogs":    {minW: 4, minH: 4, maxH: 12, multi: true},
 		"environment":      {minW: 3, minH: 3, maxH: 6, multi: true},
+		"plugin":           {minW: 3, minH: 3, maxH: 12, multi: true},
 	}
 	dashboardResourceKinds = []string{"containers", "projects", "images", "volumes", "networks"}
 )
@@ -186,6 +187,7 @@ func mergeUserPreferences(base, patch types.UserPreferences) types.UserPreferenc
 		BackdropBlur:                cmp.Or(patch.BackdropBlur, base.BackdropBlur),
 		TablePreferences:            mergeTablePreferences(base.TablePreferences, patch.TablePreferences),
 		TableWrapText:               cmp.Or(patch.TableWrapText, base.TableWrapText),
+		RowActionsStyle:             cmp.Or(patch.RowActionsStyle, base.RowActionsStyle),
 		ContainerGroupsCollapsed:    cmp.Or(patch.ContainerGroupsCollapsed, base.ContainerGroupsCollapsed),
 		MobileGroupsExpanded:        cmp.Or(patch.MobileGroupsExpanded, base.MobileGroupsExpanded),
 		LogPreferences:              cmp.Or(patch.LogPreferences, base.LogPreferences),

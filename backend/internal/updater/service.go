@@ -515,6 +515,8 @@ func (s *UpdaterService) scopedContainerIDs(ctx context.Context, options types.U
 	requested := kit.TrimNonEmpty(options.ResourceIds)
 	scope := strings.ToLower(strings.TrimSpace(options.Type))
 	switch {
+	case (scope == "" || scope == "container") && slices.ContainsFunc(requested, common.HasDotSegment):
+		return nil, nil, nil, nil, common.Classify(common.ErrBadRequest, common.ErrDotSegmentReference)
 	case len(requested) == 0, scope == "", scope == "container":
 		return requested, nil, nil, nil, nil
 	case scope != "project" && scope != "image":
@@ -1164,18 +1166,6 @@ func (s *UpdaterService) restartPatches(ctx context.Context, plan patch.Plan) ([
 	return resultFromModule(&updater.Result{Items: results}).Items, err
 }
 
-func (s *UpdaterService) TriggerSelfUpdateViaCLI(ctx context.Context, source, containerID, containerName string, labelMap map[string]string) error {
-	if !labels.IsArcaneContainer(labelMap) {
-		return fmt.Errorf("%s: container is not an Arcane self-update target", source)
-	}
-	return s.TriggerSelfUpdate(ctx, updater.SelfUpdateTarget{
-		ContainerID:   containerID,
-		ContainerName: containerName,
-		InstanceType:  kit.Ternary(labels.IsArcaneAgentContainer(labelMap), "agent", "server"),
-		Labels:        labelMap,
-	})
-}
-
 func (s *UpdaterService) recordAutoUpdateEvent(ctx context.Context, severity eventInternal.EventSeverity, metadata database.JSON) {
 	title, subject := func() (string, string) {
 		phase := kit.As(metadata["phase"], "")
@@ -1801,7 +1791,9 @@ func (s *UpdaterService) Notify(ctx context.Context, localNotification updater.N
 		buffer.Unlock()
 		return nil
 	}
-	return s.deps.Notifications.SendContainerUpdateNotification(ctx, notificationInternal.ContainerUpdateEvent{
+	notifyCtx, cancelNotify := context.WithTimeout(context.WithoutCancel(ctx), timeouts.DefaultHTTPClient)
+	defer cancelNotify()
+	return s.deps.Notifications.SendContainerUpdateNotification(notifyCtx, notificationInternal.ContainerUpdateEvent{
 		ContainerName: localNotification.ContainerName,
 		ImageRef:      localNotification.ImageRef,
 		OldDigest:     localNotification.OldImage,
@@ -2225,6 +2217,14 @@ func (s *UpdaterService) RecordUpdateRun(ctx context.Context, result updater.Res
 		Details:          kit.Ternary(len(result.Details) > 0, maps.Clone(result.Details), nil),
 	}).Error
 	name := cmp.Or(strings.TrimSpace(result.ResourceName), result.ResourceID)
+	if result.ResourceType == updater.ResourceTypeContainer {
+		switch result.Status {
+		case updater.StatusUpdated, updater.StatusRestarted:
+			slog.InfoContext(ctx, "container update applied", "container", name, "image", result.NewImage, "status", result.Status)
+		case updater.StatusFailed:
+			slog.WarnContext(ctx, "container update failed", "container", name, "image", result.NewImage, "status", result.Status, "error", errorText)
+		}
+	}
 	status := cmp.Or(map[updater.ResourceStatus]types.RunStatus{
 		updater.StatusUpdated:   types.RunStatusSucceeded,
 		updater.StatusRestarted: types.RunStatusSucceeded,
@@ -2714,6 +2714,9 @@ func (s *UpdaterService) checkProjectService(
 
 func (s *UpdaterService) checkServiceSource(ctx context.Context, service composeTypes.ServiceConfig, runtime []types.ProjectRuntimeService) (buildInternal.SourceCheck, error) {
 	inspected, err := s.deps.Docker.Call(ctx, dockerInternal.TimeoutDockerAPI, func(ctx context.Context, dockerClient *mobyClient.Client) (mobyClient.ImageInspectResult, error) {
+		if common.HasDotSegment(service.Image) {
+			return mobyClient.ImageInspectResult{}, common.ErrDotSegmentReference
+		}
 		return dockerClient.ImageInspect(ctx, service.Image)
 	})
 	if err != nil && !errdefs.IsNotFound(err) {

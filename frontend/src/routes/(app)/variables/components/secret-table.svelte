@@ -1,4 +1,10 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
+	import * as ArcaneTooltip from '@getarcaneapp/ui/arcane-tooltip';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import { CopyButton } from '@getarcaneapp/ui/copy-button';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
+
 	import ArcaneTable from '#lib/components/arcane-table/arcane-table.svelte';
 	import ActionMenuItem from '#lib/components/arcane-table/cells/action-menu-item.svelte';
 	import RelativeTimeCell from '#lib/components/arcane-table/cells/relative-time-cell.svelte';
@@ -7,17 +13,13 @@
 	import { UniversalMobileCard } from '#lib/components/arcane-table/index.js';
 	import type { ColumnSpec, MobileFieldVisibility } from '#lib/components/arcane-table/index.js';
 	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
-	import * as ArcaneTooltip from '#lib/components/arcane-tooltip/index.js';
 	import IfPermitted from '#lib/components/if-permitted.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
+	import { EmptyState } from '#lib/components/states/index.js';
 	import { ApiKeyIcon, ClockIcon, EditIcon, GlobeIcon, LockIcon, RefreshIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { GlobalVariable } from '#lib/types/env.js';
-	import type { Environment } from '#lib/types/environment.js';
-	import type { Provider } from '#lib/types/provider.js';
-	import { GLOBAL_SCOPE } from '#lib/types/role.js';
+	import type { Environment, GlobalVariable, Provider } from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
+	import { GLOBAL_SCOPE } from '#lib/types/ui/role.js';
 	import { hasAnyPermission } from '#lib/utils/auth.js';
 	import { formatDateTime } from '#lib/utils/formatting.js';
 
@@ -63,7 +65,6 @@
 		refreshingIds,
 		onEditVariable,
 		onDeleteVariable,
-		onEditProvider,
 		onRefreshProvider
 	}: {
 		variables: GlobalVariable[];
@@ -72,12 +73,11 @@
 		refreshingIds: Record<string, boolean>;
 		onEditVariable: (variable: GlobalVariable) => void;
 		onDeleteVariable: (variable: GlobalVariable) => void;
-		onEditProvider: (provider: Provider) => void;
 		onRefreshProvider: (provider: Provider) => void;
 	} = $props();
 
-	let requestOptions = $state<SearchPaginationSortRequest>({ pagination: { page: 1, limit: 20 } });
-	let mobileFieldVisibility = $state<MobileFieldVisibility>({});
+	let requestOptions = $state.raw<SearchPaginationSortRequest>({ pagination: { page: 1, limit: 20 } });
+	let mobileFieldVisibility = $state.raw<MobileFieldVisibility>({});
 
 	const canMutateVariables = $derived(hasVariableMutatePermission());
 	const canMutateProviders = $derived(
@@ -173,11 +173,7 @@
 </script>
 
 {#if rows.length === 0}
-	<div class="flex flex-col items-center justify-center py-12 text-sm text-muted-foreground">
-		<LockIcon class="mb-3 size-10 opacity-40" />
-		<p class="font-medium">{m.no_secrets_yet()}</p>
-		<p class="mt-1">{m.no_secrets_description()}</p>
-	</div>
+	<EmptyState icon={LockIcon} title={m.no_secrets_yet()} description={m.no_secrets_description()} />
 {:else}
 	<ArcaneTable
 		persistKey="arcane-secrets-table"
@@ -267,7 +263,8 @@
 			},
 			{
 				label: m.common_updated(),
-				getValue: (row: SecretRow) => (row.updatedAt ? formatDateTime(row.updatedAt) || row.updatedAt : m.common_never()),
+				getValue: (row: SecretRow) =>
+					row.updatedAt ? formatDateTime(row.updatedAt) || row.updatedAt : m.common_never(),
 				icon: ClockIcon,
 				iconVariant: 'gray' as const,
 				show: mobileFieldVisibility['updatedAt'] ?? true
@@ -289,7 +286,10 @@
 				</IfPermitted>
 			{:else}
 				<IfPermitted perm="variables:providers:update" envId={GLOBAL_SCOPE}>
-					<ActionMenuItem icon={EditIcon} label={m.edit_provider()} onclick={() => onEditProvider(item.provider)} />
+					<DropdownMenu.Item href={resolve(`/(app)/variables/providers?edit=${encodeURIComponent(item.provider.id)}`)}>
+						<EditIcon class="size-4" />
+						{m.edit_provider()}
+					</DropdownMenu.Item>
 				</IfPermitted>
 				<IfPermitted perm="variables:providers:refresh" envId={GLOBAL_SCOPE}>
 					<ActionMenuItem

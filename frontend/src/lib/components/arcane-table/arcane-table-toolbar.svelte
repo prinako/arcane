@@ -1,15 +1,22 @@
 <script lang="ts" generics="TData extends Record<string, any>">
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as ArcaneTooltip from '@getarcaneapp/ui/arcane-tooltip';
+	import * as ButtonGroup from '@getarcaneapp/ui/button-group';
+	import * as InputGroup from '@getarcaneapp/ui/input-group';
+	import * as Popover from '@getarcaneapp/ui/popover';
+	import { cn } from '@getarcaneapp/ui/utils';
 	import type { Snippet } from 'svelte';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import * as ArcaneTooltip from '#lib/components/arcane-tooltip/index.js';
-	import * as ButtonGroup from '#lib/components/ui/button-group/index.js';
-	import * as InputGroup from '#lib/components/ui/input-group/index.js';
-	import * as Popover from '#lib/components/ui/popover/index.js';
-	import { ResetIcon, SearchIcon, FilterIcon, LayoutGridIcon, LayoutListIcon, type IconType } from '#lib/icons/index.js';
+	import {
+		ResetIcon,
+		SearchIcon,
+		FilterIcon,
+		LayoutGridIcon,
+		LayoutListIcon,
+		type IconType
+	} from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { environmentStore } from '#lib/stores/environment.store.svelte.js';
-	import { cn } from '#lib/utils.js';
 	import { ENVIRONMENT_FILTER } from '#lib/utils/environments.js';
 	import { debounced } from '#lib/utils/ws.js';
 
@@ -80,9 +87,12 @@
 		table.getAllColumns().some((col) => col.id === ENVIRONMENT_FILTER) ? table.getColumn(ENVIRONMENT_FILTER) : undefined
 	);
 	const environmentFilterOptions = $derived(
-		environmentColumn?.columnDef.meta?.filterOptions ?? environmentStore.shown.map((env) => ({ label: env.name, value: env.id }))
+		environmentColumn?.columnDef.meta?.filterOptions ??
+			environmentStore.shown.map((env) => ({ label: env.name, value: env.id }))
 	);
-	const usageColumn = $derived(table.getAllColumns().some((col) => col.id === 'inUse') ? table.getColumn('inUse') : undefined);
+	const usageColumn = $derived(
+		table.getAllColumns().some((col) => col.id === 'inUse') ? table.getColumn('inUse') : undefined
+	);
 	const updatesColumn = $derived(
 		table.getAllColumns().some((col) => col.id === 'updates') ? table.getColumn('updates') : undefined
 	);
@@ -98,21 +108,31 @@
 	const imageNameColumn = $derived(
 		table.getAllColumns().some((col) => col.id === 'imageName') ? table.getColumn('imageName') : undefined
 	);
-	const statusColumn = $derived(table.getAllColumns().some((col) => col.id === 'status') ? table.getColumn('status') : undefined);
+	const statusColumn = $derived(
+		table.getAllColumns().some((col) => col.id === 'status') ? table.getColumn('status') : undefined
+	);
 	const serviceCountColumn = $derived(
 		table.getAllColumns().some((col) => col.id === 'serviceCount') ? table.getColumn('serviceCount') : undefined
 	);
 	const statusFilterOptions = $derived(
 		statusColumn?.columnDef.meta?.filterOptions ?? (serviceCountColumn ? projectStatusFilters : [])
 	);
-	const typeColumn = $derived(table.getAllColumns().some((col) => col.id === 'type') ? table.getColumn('type') : undefined);
+	const typeColumn = $derived(
+		table.getAllColumns().some((col) => col.id === 'type') ? table.getColumn('type') : undefined
+	);
 	const typeColumnFilterOptions = $derived(typeColumn?.columnDef.meta?.filterOptions ?? []);
-	const tagsColumn = $derived(table.getAllColumns().some((col) => col.id === 'tags') ? table.getColumn('tags') : undefined);
+	const tagsColumn = $derived(
+		table.getAllColumns().some((col) => col.id === 'tags') ? table.getColumn('tags') : undefined
+	);
 	const tagsColumnFilterOptions = $derived(tagsColumn?.columnDef.meta?.filterOptions ?? []);
-	const labelColumn = $derived(table.getAllColumns().some((col) => col.id === 'label') ? table.getColumn('label') : undefined);
+	const labelColumn = $derived(
+		table.getAllColumns().some((col) => col.id === 'label') ? table.getColumn('label') : undefined
+	);
 
 	const debouncedSetGlobal = debounced((v: string) => table.setGlobalFilter(v), 300);
-	const imageNameFilterOptionsFormatted = $derived(imageNameFilterOptions.map((name) => ({ label: name, value: name })));
+	const imageNameFilterOptionsFormatted = $derived(
+		imageNameFilterOptions.map((name) => ({ label: name, value: name }))
+	);
 
 	const hasFilterColumns = $derived(
 		!withoutFilters &&
@@ -135,7 +155,11 @@
 
 {#snippet filterList()}
 	{#if environmentColumn}
-		<DataTableFacetedFilter column={environmentColumn} title={m.resource_environment_cap()} options={environmentFilterOptions} />
+		<DataTableFacetedFilter
+			column={environmentColumn}
+			title={m.resource_environment_cap()}
+			options={environmentFilterOptions}
+		/>
 	{/if}
 	{#if typeColumn && typeColumnFilterOptions.length > 0}
 		<DataTableFacetedFilter column={typeColumn} title={m.common_type()} options={typeColumnFilterOptions} />
@@ -156,12 +180,20 @@
 		<DataTableFacetedFilter column={hardenedColumn} title={m.docker_hardened_image()} options={hardenedImageFilters} />
 	{/if}
 	{#if vulnSeverityColumn}
-		<DataTableFacetedFilter column={vulnSeverityColumn} title={m.events_col_severity()} options={vulnerabilitySeverityFilters} />
+		<DataTableFacetedFilter
+			column={vulnSeverityColumn}
+			title={m.events_col_severity()}
+			options={vulnerabilitySeverityFilters}
+		/>
 	{:else if severityColumn}
 		<DataTableFacetedFilter column={severityColumn} title={m.events_col_severity()} options={severityFilters} />
 	{/if}
 	{#if imageNameColumn && imageNameFilterOptionsFormatted.length > 0}
-		<DataTableFacetedFilter column={imageNameColumn} title={m.common_image()} options={imageNameFilterOptionsFormatted} />
+		<DataTableFacetedFilter
+			column={imageNameColumn}
+			title={m.common_image()}
+			options={imageNameFilterOptionsFormatted}
+		/>
 	{/if}
 	{#if statusColumn && statusFilterOptions.length > 0}
 		<DataTableFacetedFilter column={statusColumn} title={m.common_status()} options={statusFilterOptions} />
@@ -192,9 +224,9 @@
 	</ArcaneTooltip.Root>
 {/snippet}
 
-<div class={cn('flex flex-wrap items-center gap-2 px-4 py-3 md:flex-nowrap', className)}>
-	<div class="order-1 flex min-w-0 flex-1 items-center gap-2 md:flex-wrap">
-		<InputGroup.Root class="min-w-0 flex-1 md:w-64 md:flex-none">
+<div class={cn('flex flex-wrap items-center gap-2 px-4 py-3', className)}>
+	<div class="order-1 flex flex-1 items-center gap-2 md:flex-auto md:flex-wrap">
+		<InputGroup.Root class="min-w-40 flex-1 md:w-64 md:flex-none">
 			<InputGroup.Addon>
 				<SearchIcon aria-hidden="true" />
 			</InputGroup.Addon>
@@ -210,7 +242,7 @@
 		</InputGroup.Root>
 
 		{#if hasFilterColumns}
-			<div class="hidden items-center gap-1.5 md:flex">
+			<div class="hidden md:contents">
 				{@render filterList()}
 			</div>
 
@@ -258,11 +290,11 @@
 		{/if}
 	</div>
 
-	<div class="contents md:order-2 md:ml-auto md:flex md:shrink-0 md:items-center md:gap-2">
+	<div class="contents md:order-2 md:ml-auto md:flex md:flex-wrap md:items-center md:justify-end md:gap-2">
 		<ArcaneTableBulkActions {selectedIds} {selectionDisabled} {bulkActions} />
 
 		{#if customToolbarActions}
-			<div class="order-4 flex w-full items-center justify-end md:order-none md:w-auto md:shrink-0">
+			<div class="order-4 flex w-full items-center justify-end md:order-none md:w-auto">
 				{@render customToolbarActions()}
 			</div>
 		{/if}
@@ -274,7 +306,7 @@
 		{/if}
 
 		{#if pagination}
-			<div class="order-5 flex w-full items-center justify-end md:order-none md:w-auto md:shrink-0">
+			<div class="order-5 flex grow items-center justify-end md:order-none md:grow-0">
 				{@render pagination()}
 			</div>
 		{/if}

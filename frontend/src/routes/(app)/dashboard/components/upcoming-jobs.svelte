@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { Skeleton } from '@getarcaneapp/ui/skeleton';
 
 	import EnvironmentCell from '#lib/components/arcane-table/cells/environment-cell.svelte';
 	import { jobNameLabel } from '#lib/components/job-card/job-status.js';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDateTime, formatRelativeTime, parseInstant } from '#lib/utils/formatting.js';
 
@@ -40,7 +40,12 @@
 			.flatMap((entry) => {
 				const [group = ''] = entry.job.id.split(':');
 				const nextRun = parseInstant(entry.job.nextRun);
-				if (!USER_JOB_GROUPS.has(group) || !entry.job.enabled || !nextRun || Temporal.Instant.compare(nextRun, now) <= 0) {
+				if (
+					!USER_JOB_GROUPS.has(group) ||
+					!entry.job.enabled ||
+					!nextRun ||
+					Temporal.Instant.compare(nextRun, now) <= 0
+				) {
 					return [];
 				}
 				return [{ ...entry, nextRun }];
@@ -72,7 +77,10 @@
 							<span class="block truncate text-sm font-medium">{jobNameLabel(entry.job)}</span>
 							<EnvironmentCell value={entry.environmentId} />
 						</span>
-						<span class="text-xs whitespace-nowrap text-muted-foreground tabular-nums" title={formatDateTime(entry.nextRun)}>
+						<span
+							class="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+							title={formatDateTime(entry.nextRun)}
+						>
 							{formatRelativeTime(entry.nextRun)}
 						</span>
 					</a>

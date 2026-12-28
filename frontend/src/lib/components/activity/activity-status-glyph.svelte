@@ -1,6 +1,7 @@
 <script lang="ts">
-	import type { ActivityStatus } from '#lib/types/activity.js';
-	import { cn } from '#lib/utils.js';
+	import { cn } from '@getarcaneapp/ui/utils';
+
+	import type { Activity } from '#lib/types/api.js';
 
 	import { activityStatusLabel } from './activity-labels';
 
@@ -9,7 +10,7 @@
 		size = 'default',
 		class: className
 	}: {
-		status: ActivityStatus;
+		status: Activity['status'];
 		size?: 'sm' | 'default';
 		class?: string;
 	} = $props();
@@ -28,7 +29,9 @@
 			)}
 		></span>
 	{:else if status === 'queued'}
-		<span class={cn('rounded-full border-2 border-dashed border-warning', size === 'sm' ? 'size-2.5' : 'size-3')}></span>
+		<span
+			class={cn('rounded-full border-2 border-dashed border-warning', size === 'sm' ? 'size-2.5' : 'size-3')}
+		></span>
 	{:else if status === 'cancelled'}
 		<span class="h-0.5 w-2.5 rounded-full bg-muted-foreground/70"></span>
 	{:else}

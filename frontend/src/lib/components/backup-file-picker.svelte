@@ -1,15 +1,15 @@
 <script lang="ts">
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Input } from '@getarcaneapp/ui/input';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import FileTreeRow from '#lib/components/file-tree-row.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { createVirtualizer } from '#lib/components/ui/virtualizer.svelte.js';
 	import VirtualRows from '#lib/components/virtual-rows.svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import type { BackupFileEntry } from '#lib/types/backup.js';
+	import type { BackupFileEntry } from '#lib/types/api.js';
 	import type { BackupFileProvider, BackupFileRootLoadState } from '#lib/types/ui/backup.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
@@ -58,7 +58,9 @@
 	});
 	const rootLoading = $derived(pages['']?.loading === true && pages['']?.entries.length === 0);
 	const rootError = $derived(
-		pages[''] !== undefined && !pages['']?.loading && pages['']?.entries.length === 0 ? (pages['']?.error ?? null) : null
+		pages[''] !== undefined && !pages['']?.loading && pages['']?.entries.length === 0
+			? (pages['']?.error ?? null)
+			: null
 	);
 	const rootEmpty = $derived(
 		pages[''] !== undefined && !pages['']?.loading && !pages['']?.error && pages['']?.entries.length === 0
@@ -259,14 +261,16 @@
 			expandLabel={m.workspace_file_expand_folder({ name: row.entry.name })}
 			collapseLabel={m.workspace_file_collapse_folder({ name: row.entry.name })}
 			onToggle={() => toggleFolder(row.entry.path)}
-			onActivate={() => (row.entry.isDirectory ? toggleFolder(row.entry.path) : toggleEntry(row.entry, !entryChecked(row.entry)))}
+			onActivate={() =>
+				row.entry.isDirectory ? toggleFolder(row.entry.path) : toggleEntry(row.entry, !entryChecked(row.entry))
+			}
 			onCheckedChange={(checked) => toggleEntry(row.entry, checked)}
 		/>
 	{:else}
 		{const state = $derived(pages[row.folder])}
 		<div
 			class="flex min-h-8 items-center gap-1.5 pr-2 pl-(--indent) text-xs text-muted-foreground"
-			style={`--indent: ${0.5 + row.depth * 1}rem`}
+			style:--indent={`${0.5 + row.depth}rem`}
 		>
 			{#if state?.error}
 				<span>{m.backup_file_browser_load_remaining_failed()}</span>
@@ -309,7 +313,10 @@
 				<Spinner tone="muted" class="size-5" />
 			</div>
 		{:else if rootError !== null}
-			<div class="flex flex-col items-center justify-center gap-2 px-4 py-8 text-center text-sm" data-backup-file-root-error>
+			<div
+				class="flex flex-col items-center justify-center gap-2 px-4 py-8 text-center text-sm"
+				data-backup-file-root-error
+			>
 				<span class="font-medium">{m.backup_file_browser_load_failed()}</span>
 				<span class="text-xs text-muted-foreground">{rootError}</span>
 				<ArcaneButton action="base" tone="ghost" customLabel={m.common_retry()} onclick={() => loadPage('', 0, true)} />

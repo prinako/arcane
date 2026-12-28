@@ -1,7 +1,7 @@
 <script lang="ts" generics="T">
+	import { Skeleton } from '@getarcaneapp/ui/skeleton';
 	import type { Snippet } from 'svelte';
 
-	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { APIError } from '#lib/services/api-service.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
@@ -26,7 +26,9 @@
 {#if target.status === 'unconfigured'}
 	<p class="py-2 text-sm text-muted-foreground">{m.common_not_configured()}</p>
 {:else if target.status === 'missing'}
-	<p class="py-2 text-sm text-muted-foreground">{m.common_not_found_title({ resource: m.resource_environment_cap() })}</p>
+	<p class="py-2 text-sm text-muted-foreground">
+		{m.common_not_found_title({ resource: m.resource_environment_cap() })}
+	</p>
 {:else if target.status === 'denied'}
 	<p class="py-2 text-sm text-muted-foreground">{m.common_access_denied()}</p>
 {:else if target.status === 'offline'}

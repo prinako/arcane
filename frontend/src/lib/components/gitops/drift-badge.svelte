@@ -1,15 +1,15 @@
 <script lang="ts">
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import { ResponsiveDialog } from '@getarcaneapp/ui/responsive-dialog';
 	import { toast } from 'svelte-sonner';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import { confirmProjectRedeploy } from '#lib/components/deploy-split-button/confirm-redeploy.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import ResponsiveDialog from '#lib/components/ui/responsive-dialog/responsive-dialog.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { gitOpsSyncService } from '#lib/services/gitops-sync-service.js';
 	import { projectService } from '#lib/services/project-service.js';
 	import { deployOptionsStore } from '#lib/stores/deploy-options.store.svelte.js';
-	import type { GitOpsSync } from '#lib/types/gitops.js';
+	import type { GitOpsSync } from '#lib/types/api.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { formatDateTimeShort } from '#lib/utils/formatting.js';
@@ -36,7 +36,13 @@
 		runtime: m.runtime_drift(),
 		both: m.both()
 	});
-	const variants = { unknown: 'gray', in_sync: 'green', configuration: 'amber', runtime: 'amber', both: 'red' } as const;
+	const variants = {
+		unknown: 'gray',
+		in_sync: 'green',
+		configuration: 'amber',
+		runtime: 'amber',
+		both: 'red'
+	} as const;
 
 	async function check() {
 		checking = true;
@@ -79,11 +85,18 @@
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<Badge variant={variants[status]}>{labels[status]}</Badge>
 				{#if drift?.checkedAt}
-					<span class="text-xs text-muted-foreground">{m.last_checked_at({ time: formatDateTimeShort(drift.checkedAt) })}</span>
+					<span class="text-xs text-muted-foreground">
+						{m.last_checked_at({ time: formatDateTimeShort(drift.checkedAt) })}
+					</span>
 				{/if}
 			</div>
 			{#if status === 'unknown'}<p class="text-muted-foreground">{m.drift_unknown_description()}</p>{/if}
-			{#each [{ label: m.common_configuration(), items: drift?.configuration }, { label: m.runtime(), items: drift?.runtime }] as group (group.label)}
+			{#each
+				[
+					{ label: m.common_configuration(), items: drift?.configuration },
+					{ label: m.runtime(), items: drift?.runtime }
+				] as group (group.label)
+			}
 				{#if group.items?.length}
 					<section>
 						<h3 class="mb-1 font-medium">{group.label}</h3>

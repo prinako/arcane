@@ -1,19 +1,19 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import * as Alert from '@getarcaneapp/ui/alert';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import { CopyButton } from '@getarcaneapp/ui/copy-button';
+	import * as ResponsiveDialog from '@getarcaneapp/ui/responsive-dialog';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
 
 	import AgentCommandBlock from '#lib/components/agent-command-block.svelte';
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import { KeyValueCard } from '#lib/components/resource-detail/index.js';
-	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
-	import * as ResponsiveDialog from '#lib/components/ui/responsive-dialog/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { AlertIcon, AgentConnectionIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { SwarmNodeAgentDeployment, SwarmNode } from '#lib/types/swarm.js';
-	import { hasAnyPermission } from '#lib/utils/auth.js';
+	import type { SwarmNode, SwarmNodeAgentDeployment } from '#lib/types/api.js';
+	import { GLOBAL_SCOPE } from '#lib/types/ui/role.js';
+	import { hasAnyPermission, hasPermission } from '#lib/utils/auth.js';
 
 	import { getSwarmNodeAgentLabel, getSwarmNodeAgentVariant } from '../agent-status';
 
@@ -50,8 +50,9 @@
 	const isReady = $derived(!!deployment && !isLoading);
 	const isVisibleEnvironment = $derived(agentStatus.bindingKind === 'environment' && !!agentStatus.environmentId);
 	const isDedicated = $derived(agentStatus.bindingKind === 'dedicated');
-	const canCreateEnvironment = $derived(!agentStatus.bindingKind && !agentStatus.candidates?.length);
-	const canShowDeployment = $derived(isVisibleEnvironment || isDedicated);
+	const canPair = $derived(hasPermission('environments:pair', GLOBAL_SCOPE));
+	const canCreateEnvironment = $derived(canPair && !agentStatus.bindingKind && !agentStatus.candidates?.length);
+	const canShowDeployment = $derived(canPair && (isVisibleEnvironment || isDedicated));
 	const bindingLabel = $derived.by(() => {
 		switch (agentStatus.bindingKind) {
 			case 'local':
@@ -64,13 +65,6 @@
 				return m.swarm_node_agent_binding_none();
 		}
 	});
-
-	async function navigateToResource(navigate: () => Promise<void>, permissions: string[]) {
-		const environmentId = agentStatus.environmentId;
-		if (!environmentId || !hasAnyPermission(permissions, environmentId)) return;
-		await navigate();
-		open = false;
-	}
 </script>
 
 <ResponsiveDialog.Root
@@ -134,23 +128,18 @@
 							action="base"
 							tone="outline"
 							customLabel={m.containers()}
-							onclick={() => navigateToResource(() => goto(resolve('/(app)/containers')), ['containers:list', 'containers:read'])}
+							href={resolve('/(app)/containers')}
 						/>
 					{/if}
 					{#if hasAnyPermission(['images:list', 'images:read'], agentStatus.environmentId)}
-						<ArcaneButton
-							action="base"
-							tone="outline"
-							customLabel={m.images()}
-							onclick={() => navigateToResource(() => goto(resolve('/(app)/images')), ['images:list', 'images:read'])}
-						/>
+						<ArcaneButton action="base" tone="outline" customLabel={m.images()} href={resolve('/(app)/images')} />
 					{/if}
 					{#if hasAnyPermission(['volumes:list', 'volumes:read'], agentStatus.environmentId)}
 						<ArcaneButton
 							action="base"
 							tone="outline"
 							customLabel={m.resource_volumes_cap()}
-							onclick={() => navigateToResource(() => goto(resolve('/(app)/volumes')), ['volumes:list', 'volumes:read'])}
+							href={resolve('/(app)/volumes')}
 						/>
 					{/if}
 					{#if hasAnyPermission(['networks:list', 'networks:read'], agentStatus.environmentId)}
@@ -158,7 +147,7 @@
 							action="base"
 							tone="outline"
 							customLabel={m.resource_networks_cap()}
-							onclick={() => navigateToResource(() => goto(resolve('/(app)/networks')), ['networks:list', 'networks:read'])}
+							href={resolve('/(app)/networks')}
 						/>
 					{/if}
 				</div>
@@ -181,7 +170,9 @@
 			<div class="space-y-3">
 				<p class="text-sm font-medium">{m.enrollment_token()}</p>
 				<div class="flex items-center gap-2">
-					<code class="flex-1 rounded-md bg-muted px-3 py-2 font-mono text-sm break-all">{deployment.enrollmentToken}</code>
+					<code class="flex-1 rounded-md bg-muted px-3 py-2 font-mono text-sm break-all">
+						{deployment.enrollmentToken}
+					</code>
 					<CopyButton text={deployment.enrollmentToken} size="icon" class="size-8 shrink-0" />
 				</div>
 				<p class="text-sm text-muted-foreground">{m.enrollment_token_single_use_description()}</p>
@@ -190,6 +181,8 @@
 					dockerRun={deployment.dockerRun}
 					dockerComposeLabel={m.common_docker_compose()}
 					dockerCompose={deployment.dockerCompose}
+					installCommandLabel={m.interactive_installer()}
+					installCommand={deployment.installCommand}
 					preClass="pr-12"
 				/>
 			</div>
@@ -211,7 +204,9 @@
 					{isDedicated ? m.swarm_node_agent_legacy_deployment_title() : m.swarm_node_agent_deployment_title()}
 				</div>
 				<div class="mt-1 text-sm text-muted-foreground">
-					{isDedicated ? m.swarm_node_agent_legacy_deployment_description() : m.swarm_node_agent_deployment_description()}
+					{isDedicated
+						? m.swarm_node_agent_legacy_deployment_description()
+						: m.swarm_node_agent_deployment_description()}
 				</div>
 				<ArcaneButton
 					class="mt-3"
@@ -244,7 +239,12 @@
 				/>
 			{/if}
 			{#if isVisibleEnvironment}
-				<ArcaneButton action="remove" customLabel={m.swarm_node_agent_detach_action()} onclick={onDetach} disabled={isLoading} />
+				<ArcaneButton
+					action="remove"
+					customLabel={m.swarm_node_agent_detach_action()}
+					onclick={onDetach}
+					disabled={isLoading}
+				/>
 			{/if}
 			{#if isDedicated}
 				<ArcaneButton

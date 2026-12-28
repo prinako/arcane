@@ -1,4 +1,8 @@
 <script lang="ts">
+	import * as ArcaneTooltip from '@getarcaneapp/ui/arcane-tooltip';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import { CopyButton } from '@getarcaneapp/ui/copy-button';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
@@ -6,19 +10,15 @@
 	import type { ColumnSpec, MobileFieldVisibility, BulkAction } from '#lib/components/arcane-table/index.js';
 	import { UniversalMobileCard } from '#lib/components/arcane-table/index.js';
 	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
-	import * as ArcaneTooltip from '#lib/components/arcane-tooltip/index.js';
 	import IfPermitted from '#lib/components/if-permitted.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { EmptyState } from '#lib/components/states/index.js';
 	import { ApiKeyIcon, TrashIcon, EditIcon } from '#lib/icons/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { apiKeyService } from '#lib/services/api-key-service.js';
-	import type { ApiKey } from '#lib/types/apikey.js';
-	import type { Paginated } from '#lib/types/base.js';
-	import { GLOBAL_SCOPE } from '#lib/types/role.js';
+	import type { ApiKey, PaginatedApiKey } from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
+	import { GLOBAL_SCOPE } from '#lib/types/ui/role.js';
 	import { confirmDeleteApiKey } from '#lib/utils/api-keys.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { bulkConfirmAndRun } from '#lib/utils/bulk-actions.js';
@@ -31,7 +31,7 @@
 		onRetry,
 		onEditApiKey
 	}: {
-		apiKeys: Paginated<ApiKey>;
+		apiKeys: PaginatedApiKey;
 		selectedIds: string[];
 		requestOptions: SearchPaginationSortRequest;
 		onRetry: () => Promise<unknown>;
@@ -71,8 +71,9 @@
 	const selectedIdSet = $derived(new Set(selectedIds));
 	const selectedStaticApiKeyCount = $derived.by(
 		() =>
-			apiKeys.data.filter((apiKey) => selectedIdSet.has(apiKey.id) && (isStaticApiKey(apiKey) || isBootstrapApiKey(apiKey)))
-				.length
+			apiKeys.data.filter(
+				(apiKey) => selectedIdSet.has(apiKey.id) && (isStaticApiKey(apiKey) || isBootstrapApiKey(apiKey))
+			).length
 	);
 	const selectedDeletableApiKeyIds = $derived.by(() =>
 		apiKeys.data
@@ -155,7 +156,7 @@
 		];
 	});
 
-	let mobileFieldVisibility = $state<Record<string, boolean>>({});
+	let mobileFieldVisibility = $state.raw<Record<string, boolean>>({});
 </script>
 
 {#snippet NameCell({ item }: { item: ApiKey })}
@@ -296,4 +297,8 @@
 	{mobileFields}
 	rowActions={RowActions}
 	mobileCard={ApiKeyMobileCardSnippet}
-/>
+>
+	{#snippet emptyState()}
+		<EmptyState icon={ApiKeyIcon} title={m.api_keys_empty()} description={m.create_api_key_for_scripts()} />
+	{/snippet}
+</ArcaneTable>

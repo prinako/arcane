@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Slider } from '@getarcaneapp/ui/slider';
+	import { cn } from '@getarcaneapp/ui/utils';
 	import { toast } from 'svelte-sonner';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
+	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
 	import SettingsRow from '#lib/components/settings/settings-row.svelte';
-	import { Slider } from '#lib/components/ui/slider/index.js';
 	import {
 		BACKDROP_CUSTOM,
 		BACKDROP_DEFAULT_BLUR,
@@ -18,7 +20,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { userService } from '#lib/services/user-service.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
-	import { cn } from '#lib/utils.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 	import { saveUserPreferences } from '#lib/utils/user-preferences.js';
@@ -74,6 +75,18 @@
 				await userStore.setUser(user);
 				await saveUserPreferences({ backdrop: BACKDROP_CUSTOM });
 				toast.success(m.background_upload_success());
+			}
+		});
+	}
+
+	function confirmRemove() {
+		openConfirmDialog({
+			title: m.common_remove_title({ resource: m.resource_background_image() }),
+			message: m.common_remove_confirm({ resource: m.resource_background_image() }),
+			confirm: {
+				label: m.common_remove(),
+				destructive: true,
+				action: remove
 			}
 		});
 	}
@@ -142,7 +155,12 @@
 	{#snippet helpText()}
 		{#if selectedPreset}
 			{m.photo_by()}
-			<a href={selectedPreset.photographerUrl} target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">
+			<a
+				href={selectedPreset.photographerUrl}
+				target="_blank"
+				rel="noopener noreferrer"
+				class="underline underline-offset-2"
+			>
 				{selectedPreset.photographer}
 			</a>
 			{m.on_unsplash()}
@@ -153,17 +171,20 @@
 {#if backdropUrl}
 	<SettingsRow label={m.uploaded_background()} description={m.uploaded_background_description({ maxSizeMb })}>
 		<div class="flex flex-wrap items-center gap-3">
-			<img src={backdropUrl} alt={m.uploaded_background()} class="h-13 w-21 rounded-xl border border-border/70 object-cover" />
+			<img
+				src={backdropUrl}
+				alt={m.uploaded_background()}
+				class="h-13 w-21 rounded-xl border border-border/70 object-cover"
+			/>
 			<ArcaneButton
 				action="base"
-				size="sm"
 				icon={UploadIcon}
 				customLabel={m.replace()}
 				loading={uploading}
 				disabled={uploading || removing}
 				onclick={() => fileInput?.click()}
 			/>
-			<ArcaneButton action="remove" size="sm" loading={removing} disabled={uploading || removing} onclick={remove} />
+			<ArcaneButton action="remove" loading={removing} disabled={uploading || removing} onclick={confirmRemove} />
 		</div>
 	</SettingsRow>
 {/if}

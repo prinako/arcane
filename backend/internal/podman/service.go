@@ -14,6 +14,8 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
+	"github.com/moby/moby/api/types/build"
+
 	kit "kit.getarcane.app"
 	"kit.getarcane.app/docker/compat"
 
@@ -25,6 +27,7 @@ import (
 	"getarcane.dev/arcane/v3/pkg/httpx"
 	"getarcane.dev/arcane/v3/pkg/notifications"
 	"getarcane.dev/arcane/v3/pkg/podman"
+	"getarcane.dev/arcane/v3/pkg/timeouts"
 	"getarcane.dev/types/v3"
 )
 
@@ -146,6 +149,17 @@ func (s *Service) Info(ctx context.Context) (types.PodmanInfo, error) {
 	return result.runtime.Client.Info(ctx)
 }
 
+func (s *Service) PruneBuildCache(ctx context.Context, options types.PruneBuildCacheOptions) (build.CachePruneReport, error) {
+	rt, err := s.detect(ctx)
+	if err != nil {
+		return build.CachePruneReport{}, err
+	}
+	if options.Mode == types.PruneBuildCacheModeAll && !podman.DetectFeatures(rt.Version.Version, false).CacheMountPruneSupported {
+		return build.CachePruneReport{}, common.Classify(common.ErrBadRequest, fmt.Errorf("pruning all build cache requires Podman 5.3 or later; this host runs %s", rt.Version.Version))
+	}
+	return rt.Client.PruneBuildCache(ctx, options)
+}
+
 func (s *Service) ContainerTop(ctx context.Context, containerID string) (types.ContainerProcesses, error) {
 	rt, err := s.detect(ctx)
 	if err != nil {
@@ -174,17 +188,15 @@ func (s *Service) ContainerUnitAction(ctx context.Context, containerRef string, 
 		return false, nil
 	}
 
-	containers, err := rt.Client.ContainerList(ctx, nil, nil)
+	container, err := rt.Client.ContainerInspect(ctx, strings.TrimPrefix(containerRef, "/"))
+	if errors.Is(err, common.ErrNotFound) {
+		return false, nil
+	}
 	if err != nil {
 		return s.unverifiedUnitAction(ctx, containerRef, err)
 	}
 
-	match, found := resolveContainer(containers, containerRef)
-	if !found {
-		return false, nil
-	}
-
-	unit := types.QuadletUnit(match.Labels)
+	unit := types.QuadletUnit(container.Config.Labels)
 	if unit == "" {
 		return false, nil
 	}
@@ -200,11 +212,7 @@ func (s *Service) ContainerUnitAction(ctx context.Context, containerRef string, 
 		return true, common.Classify(common.ErrUnavailable, fmt.Errorf("container %s is managed by systemd unit %s, but Arcane cannot reach systemd: %s", containerRef, unit, availability.Reason))
 	}
 
-	conmonPID, err := rt.Client.ContainerConmonPID(ctx, match.ID)
-	if err != nil {
-		return true, fmt.Errorf("verify quadlet unit %s for container %s: %w", unit, containerRef, err)
-	}
-	owner, err := rt.Systemd.UnitByPID(ctx, conmonPID)
+	owner, err := rt.Systemd.UnitByPID(ctx, container.State.ConmonPid)
 	if errors.Is(err, common.ErrNotFound) || (err == nil && owner != unit) {
 		return false, nil
 	}
@@ -272,26 +280,6 @@ func (s *Service) quadletManaged(ctx context.Context, rt podman.Runtime, unit st
 	}), nil
 }
 
-func resolveContainer(containers []types.PodmanContainer, ref string) (types.PodmanContainer, bool) {
-	if index := slices.IndexFunc(containers, func(c types.PodmanContainer) bool {
-		return c.ID == ref
-	}); index >= 0 {
-		return containers[index], true
-	}
-	if index := slices.IndexFunc(containers, func(c types.PodmanContainer) bool {
-		return slices.Contains(c.Names, strings.TrimPrefix(ref, "/"))
-	}); index >= 0 {
-		return containers[index], true
-	}
-	matches := slices.DeleteFunc(slices.Clone(containers), func(c types.PodmanContainer) bool {
-		return !strings.HasPrefix(c.ID, ref)
-	})
-	if len(matches) != 1 {
-		return types.PodmanContainer{}, false
-	}
-	return matches[0], true
-}
-
 func (s *Service) AutoUpdate(ctx context.Context, opts types.PodmanAutoUpdateOptions) (types.PodmanAutoUpdateResult, error) {
 	rt, err := s.detect(ctx)
 	if err != nil {
@@ -315,7 +303,9 @@ func (s *Service) AutoUpdate(ctx context.Context, opts types.PodmanAutoUpdateOpt
 					})
 				}
 			}
-			if notifyErr := s.config.NotifyUpdates(ctx, entries); notifyErr != nil {
+			notifyCtx, cancelNotify := context.WithTimeout(context.WithoutCancel(ctx), timeouts.DefaultHTTPClient)
+			defer cancelNotify()
+			if notifyErr := s.config.NotifyUpdates(notifyCtx, entries); notifyErr != nil {
 				slog.WarnContext(ctx, "Could not send Podman auto-update notification", "error", notifyErr)
 			}
 		}

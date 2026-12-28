@@ -1,16 +1,16 @@
 <script lang="ts">
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import { Skeleton } from '@getarcaneapp/ui/skeleton';
+	import { cn } from '@getarcaneapp/ui/utils';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { AlertIcon, ArrowDownIcon, InfoIcon } from '#lib/icons/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { backupStorageStatsQuery } from '#lib/query/backups.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { systemBackupService } from '#lib/services/system-backup-service.js';
-	import type { EnvironmentRef } from '#lib/stores/environment.store.svelte.js';
-	import { cn } from '#lib/utils.js';
+	import type { EnvironmentRef } from '#lib/types/api.js';
 	import { extractApiErrorMessage, handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import {
 		backupDestinationDisplay,
@@ -43,7 +43,10 @@
 	const metrics = $derived(backupStorageMetrics(totals));
 	function latestBy<T>(items: T[], timestamp: (item: T) => string): T | undefined {
 		return items.reduce<T | undefined>((latest, item) => {
-			if (latest && (instantEpochMilliseconds(timestamp(item)) ?? 0) <= (instantEpochMilliseconds(timestamp(latest)) ?? 0)) {
+			if (
+				latest &&
+				(instantEpochMilliseconds(timestamp(item)) ?? 0) <= (instantEpochMilliseconds(timestamp(latest)) ?? 0)
+			) {
 				return latest;
 			}
 			return item;
@@ -57,7 +60,9 @@
 			(entry) => entry.createdAt
 		)
 	);
-	const storedPercent = $derived(metrics.totalBytes > 0 ? Math.round((metrics.storedBytes / metrics.totalBytes) * 100) : 0);
+	const storedPercent = $derived(
+		metrics.totalBytes > 0 ? Math.round((metrics.storedBytes / metrics.totalBytes) * 100) : 0
+	);
 	let refreshing = $state(false);
 	let breakdownOpen = $state(false);
 
@@ -71,7 +76,9 @@
 			message: m.common_refresh_failed({ resource: m.backup_storage() }),
 			setLoadingState: (value) => (refreshing = value)
 		});
-		await queryClient.invalidateQueries({ queryKey: queryKeys.systemBackups.storageStats(environmentScope(environments)) });
+		await queryClient.invalidateQueries({
+			queryKey: queryKeys.systemBackups.storageStats(environmentScope(environments))
+		});
 	}
 </script>
 
@@ -88,10 +95,13 @@
 	</div>
 {/snippet}
 
-<section class="@container overflow-hidden rounded-xl border border-border/70 bg-card/10" data-testid="backup-storage-card">
+<section
+	class="@container overflow-hidden rounded-xl border border-border/70 bg-card/10"
+	data-testid="backup-storage-card"
+>
 	<div class="p-4 @lg:px-5 @lg:pt-5">
-		<div class="flex items-center justify-between gap-3">
-			<h2 class="truncate text-sm font-semibold">{m.backup_storage()}</h2>
+		<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+			<h2 class="text-sm font-semibold">{m.backup_storage()}</h2>
 			<div class="flex shrink-0 items-center gap-2">
 				{#if updatedAt}
 					<span class="hidden text-xs text-muted-foreground @lg:inline">
@@ -144,7 +154,7 @@
 			</p>
 		{:else}
 			<div class="mt-4 mb-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1.5">
-				<span class="text-2xl leading-none font-semibold tracking-tight tabular-nums @lg:text-3xl">
+				<span class="text-2xl leading-none font-semibold tabular-nums @lg:text-3xl">
 					{bytes.format(metrics.storedBytes)}
 				</span>
 				<span class="text-sm text-muted-foreground">
@@ -197,7 +207,9 @@
 		<p class="flex items-center gap-1.5 px-4 pb-4 text-xs-plus text-warning @lg:px-5">
 			<AlertIcon class="size-3.5 shrink-0" />
 			<span class="truncate">
-				{failures.length === 1 ? m.environments_not_reporting_one() : m.environments_not_reporting({ count: failures.length })}
+				{failures.length === 1
+					? m.environments_not_reporting_one()
+					: m.environments_not_reporting({ count: failures.length })}
 			</span>
 		</p>
 	{/if}

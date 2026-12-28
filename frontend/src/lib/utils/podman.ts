@@ -1,5 +1,5 @@
-import type { EnvironmentRef } from '#lib/stores/environment.store.svelte.js';
-import { PODMAN_SYSTEMD_UNIT_LABEL, type PodmanStatus } from '#lib/types/podman.js';
+import type { EnvironmentRef, PodmanStatus } from '#lib/types/api.js';
+import { PODMAN_SYSTEMD_UNIT_LABEL } from '#lib/types/ui/podman.js';
 import { environmentHref, readableEnvironments } from '#lib/utils/environments.js';
 
 export type PodmanStateVariant = 'green' | 'red' | 'amber' | 'gray';
@@ -13,7 +13,10 @@ export function podmanStateVariant(state: string | undefined): PodmanStateVarian
 	return 'amber';
 }
 
-export function quadletUnitHref(labels: Record<string, string> | null | undefined, environmentId: string): string | undefined {
+export function quadletUnitHref(
+	labels: Record<string, string> | null | undefined,
+	environmentId: string
+): string | undefined {
 	const unit = labels?.[PODMAN_SYSTEMD_UNIT_LABEL];
 	if (!unit || unit.startsWith('podman-compose@')) return undefined;
 	return environmentHref(`/podman/quadlets?unit=${encodeURIComponent(unit)}`, environmentId);

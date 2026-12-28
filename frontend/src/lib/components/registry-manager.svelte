@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
+	import * as Alert from '@getarcaneapp/ui/alert';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import { Snippet } from '@getarcaneapp/ui/snippet';
+	import { Switch } from '@getarcaneapp/ui/switch';
+
 	import AddRegistrySheet from '#lib/components/sheets/add-registry-sheet.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Snippet } from '#lib/components/ui/snippet/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { RegistryIcon, CommunityIcon, ExternalLinkIcon, AlertIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -19,7 +20,14 @@
 	}: {
 		plugins?: boolean;
 		adding?: boolean;
-		registries: { id: string; url: string; name: string; enabled: boolean; description?: string; lastFetchError?: string }[];
+		registries: {
+			id: string;
+			url: string;
+			name: string;
+			enabled: boolean;
+			description?: string;
+			lastFetchError?: string;
+		}[];
 		isLoading: {
 			updating: Record<string, boolean>;
 			removing: Record<string, boolean>;
@@ -96,7 +104,9 @@
 									<p class="mt-1 break-all text-muted-foreground">{registry.lastFetchError}</p>
 								</details>
 							{:else if registry.lastFetchError}
-								<div class="mt-2 flex items-start gap-1.5 rounded-md border border-destructive/30 bg-destructive/10 px-2 py-1.5">
+								<div
+									class="mt-2 flex items-start gap-1.5 rounded-md border border-destructive/30 bg-destructive/10 px-2 py-1.5"
+								>
 									<AlertIcon class="mt-0.5 size-3.5 shrink-0 text-destructive" />
 									<p class="text-xs break-all text-destructive">{registry.lastFetchError}</p>
 								</div>

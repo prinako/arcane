@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import * as ArcaneTooltip from '@getarcaneapp/ui/arcane-tooltip';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
@@ -8,19 +10,20 @@
 	import type { ColumnSpec, MobileFieldVisibility } from '#lib/components/arcane-table/index.js';
 	import { UniversalMobileCard } from '#lib/components/arcane-table/index.js';
 	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
-	import * as ArcaneTooltip from '#lib/components/arcane-tooltip/index.js';
 	import IfPermitted from '#lib/components/if-permitted.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { ShieldAlertIcon, TrashIcon, EditIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { roleService } from '#lib/services/role-service.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
-	import type { Paginated } from '#lib/types/base.js';
-	import type { Role } from '#lib/types/role.js';
-	import { BUILT_IN_ROLE_ADMIN, BUILT_IN_ROLE_EDITOR, BUILT_IN_ROLE_DEPLOYER, BUILT_IN_ROLE_VIEWER } from '#lib/types/role.js';
+	import type { PaginatedRole, Role } from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
+	import {
+		BUILT_IN_ROLE_ADMIN,
+		BUILT_IN_ROLE_DEPLOYER,
+		BUILT_IN_ROLE_EDITOR,
+		BUILT_IN_ROLE_VIEWER
+	} from '#lib/types/ui/role.js';
 	import { bulkConfirmAndRun, confirmAndRun } from '#lib/utils/bulk-actions.js';
 
 	import { removeSelectedAction } from '../../remove-selected-action.js';
@@ -31,7 +34,7 @@
 		requestOptions = $bindable(),
 		onRetry
 	}: {
-		roles: Paginated<Role>;
+		roles: PaginatedRole;
 		selectedIds: string[];
 		requestOptions: SearchPaginationSortRequest;
 		onRetry: () => Promise<unknown>;
@@ -91,7 +94,8 @@
 			run: (roleId) => roleService.delete(roleId),
 			messages: {
 				success: (count) => m.common_bulk_delete_success({ count, resource: m.roles_title() }),
-				partial: (success, total, failed) => m.common_bulk_delete_partial({ success, total, failed, resource: m.roles_title() }),
+				partial: (success, total, failed) =>
+					m.common_bulk_delete_partial({ success, total, failed, resource: m.roles_title() }),
 				failure: () => m.common_bulk_delete_failed({ count: ids.length, resource: m.roles_title() })
 			},
 			setLoading: (loading) => (isLoading.removing = loading),
@@ -157,13 +161,15 @@
 		})
 	]);
 
-	let mobileFieldVisibility = $state<Record<string, boolean>>({});
+	let mobileFieldVisibility = $state.raw<Record<string, boolean>>({});
 </script>
 
 {#snippet NameCell({ item }: { item: Role })}
-	<div class="flex items-center gap-2">
+	{#if isAdmin}
+		<a class="font-medium hover:underline" href={resolve('/(app)/system/roles/[id]', { id: item.id })}>{item.name}</a>
+	{:else}
 		<span class="font-medium">{item.name}</span>
-	</div>
+	{/if}
 {/snippet}
 
 {#snippet DescriptionCell({ item }: { item: Role })}
@@ -175,7 +181,9 @@
 {/snippet}
 
 {#snippet TypeCell({ item }: { item: Role })}
-	<Badge variant={item.builtIn ? 'amber' : 'blue'} minWidth="20">{item.builtIn ? m.roles_built_in() : m.custom()}</Badge>
+	<Badge variant={item.builtIn ? 'amber' : 'blue'} minWidth="20">
+		{item.builtIn ? m.roles_built_in() : m.custom()}
+	</Badge>
 {/snippet}
 
 {#snippet AssignedUsersCell({ item }: { item: Role })}
@@ -193,12 +201,20 @@
 	</ArcaneTooltip.Root>
 {/snippet}
 
-{#snippet RoleMobileCardSnippet({ item, mobileFieldVisibility }: { item: Role; mobileFieldVisibility: MobileFieldVisibility })}
+{#snippet RoleMobileCardSnippet({
+	item,
+	mobileFieldVisibility
+}: {
+	item: Role;
+	mobileFieldVisibility: MobileFieldVisibility;
+})}
 	<UniversalMobileCard
 		{item}
 		icon={{ component: ShieldAlertIcon, variant: getRoleIconVariant(item) }}
 		title={(item: Role) => item.name}
-		subtitle={(item: Role) => ((mobileFieldVisibility['description'] ?? true) && item.description ? item.description : null)}
+		subtitle={(item: Role) =>
+			(mobileFieldVisibility['description'] ?? true) && item.description ? item.description : null
+		}
 		badges={[
 			(item: Role) => ({
 				variant: item.builtIn ? 'amber' : 'blue',
@@ -222,6 +238,7 @@
 			}
 		]}
 		rowActions={RowActions}
+		href={isAdmin ? (item: Role) => resolve('/(app)/system/roles/[id]', { id: item.id }) : undefined}
 	/>
 {/snippet}
 
@@ -229,7 +246,7 @@
 	{#if isAdmin}
 		<RowActionsMenu name={item.name}>
 			<IfPermitted adminOnly>
-				<DropdownMenu.Item onclick={() => goto(resolve('/(app)/system/roles/[id]', { id: item.id }))}>
+				<DropdownMenu.Item href={resolve('/(app)/system/roles/[id]', { id: item.id })}>
 					<EditIcon class="size-4" />
 					{m.common_edit()}
 				</DropdownMenu.Item>

@@ -1,11 +1,11 @@
 <script lang="ts">
+	import * as Checkbox from '@getarcaneapp/ui/checkbox';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
+	import { cn } from '@getarcaneapp/ui/utils';
 	import type { Snippet } from 'svelte';
 
-	import * as Checkbox from '#lib/components/ui/checkbox/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { ArrowDownIcon, ArrowRightIcon, FileTextIcon, FolderOpenIcon, LockIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { cn } from '#lib/utils.js';
 
 	let {
 		name,
@@ -59,7 +59,7 @@
 		'group flex min-h-8 w-full items-center gap-1.5 rounded-lg pr-2 pl-(--indent) text-xs-plus transition-colors',
 		selected ? 'bg-foreground/7' : 'hover:bg-foreground/4'
 	)}
-	style={`--indent: ${0.5 + depth * 1}rem`}
+	style:--indent="{0.5 + depth}rem"
 	data-path={path}
 	data-directory={isDirectory}
 >

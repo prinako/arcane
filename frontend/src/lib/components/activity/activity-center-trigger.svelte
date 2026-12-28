@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { cn } from '@getarcaneapp/ui/utils';
+
 	import { ActivityIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { activityStore } from '#lib/stores/activity.store.svelte.js';
 	import userStore, { userHasPermissionInAnyEnvironment } from '#lib/stores/user-store.svelte.js';
-	import { cn } from '#lib/utils.js';
 
 	let {
 		collapsed = false,
@@ -107,7 +108,9 @@
 			{#if !collapsed || mobile}
 				<span class="min-w-0 flex-1 truncate text-left">{m.activity_center_title()}</span>
 				{#if activeCount > 0}
-					<span class="text-xs font-semibold text-primary tabular-nums">{m.activity_active_count({ count: activeCount })}</span>
+					<span class="text-xs font-semibold text-primary tabular-nums">
+						{m.activity_active_count({ count: activeCount })}
+					</span>
 				{/if}
 			{/if}
 		</button>

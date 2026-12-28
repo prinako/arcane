@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { ResolvedPathname } from '$app/types';
+	import * as ArcaneTooltip from '@getarcaneapp/ui/arcane-tooltip';
+	import { Skeleton } from '@getarcaneapp/ui/skeleton';
 	import type { Snippet } from 'svelte';
 
-	import * as ArcaneTooltip from '#lib/components/arcane-tooltip/index.js';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { ArrowRightIcon, InfoIcon, type IconType } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -43,13 +43,14 @@
 	}: Props = $props();
 
 	const visibleSegments = $derived(segments.filter((segment) => segment.value > 0));
+	const hasColoredSegment = $derived(visibleSegments.some((segment) => segment.tone !== 'muted'));
 </script>
 
 {#snippet labelContent()}
 	{#if Icon}
 		<Icon class="size-3.5 shrink-0" />
 	{/if}
-	<span class="line-clamp-2 sm:line-clamp-1">{label}</span>
+	<span class="line-clamp-2 min-w-0 wrap-anywhere sm:line-clamp-1">{label}</span>
 {/snippet}
 
 <div class="group relative flex min-w-0 flex-col items-center px-2 text-center sm:px-4">
@@ -91,10 +92,13 @@
 				<span class="text-3xl font-semibold tabular-nums">{value}</span>
 			{/if}
 		</div>
-		<div class="flex h-1 w-24 gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-			{#if !loading}
-				{#each visibleSegments as segment, index (index)}
-					<span class={['h-full grow-(--segment)', segmentToneClass[segment.tone]]} style:--segment={segment.value}></span>
+		<div class="flex h-1 w-24 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+			{#if !loading && hasColoredSegment}
+				{#each visibleSegments as segment (segment.tone)}
+					<span
+						class={['h-full grow-(--segment)', segmentToneClass[segment.tone]]}
+						style:--segment={segment.value}
+					></span>
 				{/each}
 			{/if}
 		</div>

@@ -5,8 +5,8 @@ import systemUpgradeService from '#lib/services/api/system-upgrade-service.js';
 import { environmentManagementService } from '#lib/services/env-mgmt-service.js';
 import { systemService } from '#lib/services/system-service.js';
 import versionService from '#lib/services/version-service.js';
-import { LOCAL_DOCKER_ENVIRONMENT_ID, type EnvironmentRef } from '#lib/stores/environment.store.svelte.js';
-import type { VersionInfo } from '#lib/types/version.js';
+import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
+import type { EnvironmentRef, VersionInfo } from '#lib/types/api.js';
 import { readEachEnvironment } from '#lib/utils/environments.js';
 
 export function appVersionQuery() {
@@ -20,6 +20,15 @@ export function latestReleaseQuery() {
 	return queryOptions({
 		queryKey: queryKeys.system.latestRelease(),
 		queryFn: () => versionService.getLatestGitHubRelease()
+	});
+}
+
+export function releaseNotesQuery(environmentId: string, releaseUrl: string) {
+	return queryOptions({
+		queryKey: queryKeys.system.releaseNotes(environmentId, releaseUrl),
+		queryFn: async () => (await systemUpgradeService.getVersionInfo(environmentId, true)).releaseNotes?.trim() ?? '',
+		staleTime: 5 * 60_000,
+		retry: false
 	});
 }
 
@@ -57,7 +66,8 @@ export function environmentVersionsQuery(queryClient: QueryClient, environments:
 export function upgradeAvailableQuery() {
 	return queryOptions({
 		queryKey: queryKeys.system.upgradeAvailable(),
-		queryFn: ({ signal }) => systemUpgradeService.checkUpgradeAvailable(LOCAL_DOCKER_ENVIRONMENT_ID, { signal, timeout: 5000 }),
+		queryFn: ({ signal }) =>
+			systemUpgradeService.checkUpgradeAvailable(LOCAL_DOCKER_ENVIRONMENT_ID, { signal, timeout: 5000 }),
 		retry: false
 	});
 }

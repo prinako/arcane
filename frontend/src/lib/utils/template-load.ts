@@ -3,9 +3,7 @@ import type { QueryClient } from '@tanstack/svelte-query';
 import { m } from '#lib/paraglide/messages.js';
 import { templateAllQuery, templateContentQuery, templateDefaultsQuery } from '#lib/query/templates.js';
 import { variableListQuery } from '#lib/query/variables.js';
-import type { GlobalVariable } from '#lib/types/env.js';
-import type { Template, TemplateContent } from '#lib/types/template.js';
-import type { User } from '#lib/types/user.js';
+import type { GlobalVariable, Template, TemplateContent, User } from '#lib/types/api.js';
 import { extractApiErrorMessage } from '#lib/utils/api.js';
 import { userHasPermission } from '#lib/utils/auth.js';
 import { tryCatch } from '#lib/utils/try-catch.js';
@@ -38,14 +36,21 @@ export async function loadGlobalVariablesOrEmpty(queryClient: QueryClient): Prom
 	return result.error ? [] : result.data;
 }
 
-const EMPTY_DEFAULT_TEMPLATES = { composeTemplate: '', swarmStackTemplate: '', swarmStackEnvTemplate: '', envTemplate: '' };
+const EMPTY_DEFAULT_TEMPLATES = {
+	composeTemplate: '',
+	swarmStackTemplate: '',
+	swarmStackEnvTemplate: '',
+	envTemplate: ''
+};
 
 /**
  * Loads compose-authoring resources that live behind global permissions. Each
  * resource is fetched only when the user holds its permission; otherwise an
  * empty value is returned without a request.
  */
-export async function loadTemplateAuthoringData(parent: () => Promise<{ queryClient: QueryClient; user?: User | null }>) {
+export async function loadTemplateAuthoringData(
+	parent: () => Promise<{ queryClient: QueryClient; user?: User | null }>
+) {
 	const { queryClient, user } = await parent();
 	const permissions: TemplateAuthoringPermissions = {
 		canReadTemplates: userHasPermission(user, 'templates:read'),
@@ -54,7 +59,12 @@ export async function loadTemplateAuthoringData(parent: () => Promise<{ queryCli
 	};
 	const loadErrors: TemplateAuthoringLoadError[] = [];
 
-	async function loadOptional<T>(resource: TemplateAuthoringResource, allowed: boolean, fallback: T, request: () => Promise<T>) {
+	async function loadOptional<T>(
+		resource: TemplateAuthoringResource,
+		allowed: boolean,
+		fallback: T,
+		request: () => Promise<T>
+	) {
 		if (!allowed) return fallback;
 		const result = await tryCatch(request());
 		if (result.error !== null) {
@@ -65,10 +75,15 @@ export async function loadTemplateAuthoringData(parent: () => Promise<{ queryCli
 	}
 
 	const [defaultTemplates, templates, globalVariables] = await Promise.all([
-		loadOptional<typeof EMPTY_DEFAULT_TEMPLATES>('defaultTemplates', permissions.canReadTemplates, EMPTY_DEFAULT_TEMPLATES, () =>
-			queryClient.query(templateDefaultsQuery())
+		loadOptional<typeof EMPTY_DEFAULT_TEMPLATES>(
+			'defaultTemplates',
+			permissions.canReadTemplates,
+			EMPTY_DEFAULT_TEMPLATES,
+			() => queryClient.query(templateDefaultsQuery())
 		),
-		loadOptional<Template[]>('templates', permissions.canListTemplates, [], () => queryClient.query(templateAllQuery())),
+		loadOptional<Template[]>('templates', permissions.canListTemplates, [], () =>
+			queryClient.query(templateAllQuery())
+		),
 		loadOptional<GlobalVariable[]>('globalVariables', permissions.canListVariables, [], () =>
 			queryClient.query(variableListQuery())
 		)

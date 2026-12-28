@@ -4,10 +4,13 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"html"
 	"maps"
 	"slices"
 	"strings"
 	"time"
+
+	shoutrrrTypes "github.com/nicholas-fedor/shoutrrr/pkg/types"
 
 	kit "kit.getarcane.app"
 
@@ -39,9 +42,10 @@ func (s *Service) ImageUpdate(environmentName, imageRef string, updateInfo *type
 		Title:        "Container Image Update",
 		NtfyTitle:    "📦 Container Image Update",
 		DefaultTitle: notifications.BuildEmailSubject(environmentName, "Container Image Update"),
+		Level:        shoutrrrTypes.Info,
 		RenderEmail: s.emailRenderer(func(appURL string) emailData {
 			rows := []emailRow{
-				{Label: "Environment", Value: environmentName},
+				{Label: "Agent", Value: environmentName},
 				{Label: "Image", Value: imageRef},
 				{Label: "Update Type", Value: updateInfo.UpdateType},
 			}
@@ -84,6 +88,7 @@ func (s *Service) ContainerUpdate(environmentName, containerName, imageRef, oldD
 		Title:        "Container Updated",
 		NtfyTitle:    "✅ Container Updated",
 		DefaultTitle: notifications.BuildEmailSubject(environmentName, "Container Updated"),
+		Level:        shoutrrrTypes.Info,
 		RenderEmail: s.emailRenderer(func(appURL string) emailData {
 			return emailData{
 				Subject:     notifications.BuildEmailSubject(environmentName, "Container Updated: "+notifications.SanitizeForEmail(containerName)),
@@ -91,7 +96,7 @@ func (s *Service) ContainerUpdate(environmentName, containerName, imageRef, oldD
 				Environment: environmentName,
 				Event:       string(notifications.NotificationEventContainerUpdate),
 				Rows: []emailRow{
-					{Label: "Environment", Value: environmentName},
+					{Label: "Agent", Value: environmentName},
 					{Label: "Container", Value: containerName},
 					{Label: "Image", Value: imageRef},
 					{Label: "Old Digest", Value: oldDigest},
@@ -123,6 +128,7 @@ func (s *Service) Vulnerability(environmentName string, payload types.Notificati
 		Title:        defaultTitle,
 		NtfyTitle:    "🛡️ Daily Vulnerability Summary",
 		DefaultTitle: defaultTitle,
+		Level:        shoutrrrTypes.Warning,
 		RenderEmail: s.emailRenderer(func(appURL string) emailData {
 			return emailData{
 				Subject:     notifications.BuildEmailSubject(environmentName, "Daily Vulnerability Summary: "+notifications.SanitizeForEmail(payload.CVEID)),
@@ -131,7 +137,7 @@ func (s *Service) Vulnerability(environmentName string, payload types.Notificati
 				Environment: environmentName,
 				Event:       string(notifications.NotificationEventVulnerabilityFound),
 				Rows: []emailRow{
-					{Label: "Environment", Value: environmentName},
+					{Label: "Agent", Value: environmentName},
 					{Label: "Overview", Value: payload.ImageName},
 					{Label: "Fixable Vulnerabilities", Value: payload.FixedVersion},
 					{Label: "Severity Breakdown", Value: payload.Severity},
@@ -158,8 +164,9 @@ func (s *Service) BatchImageUpdate(environmentName string, updates map[string]*t
 		Title:        "Container Image Updates Available",
 		NtfyTitle:    ntfyTitle,
 		DefaultTitle: notifications.BuildEmailSubject(environmentName, "Container Image Updates Available"),
+		Level:        shoutrrrTypes.Info,
 		RenderEmail: s.emailRenderer(func(appURL string) emailData {
-			rows := []emailRow{{Label: "Environment", Value: environmentName}}
+			rows := []emailRow{{Label: "Agent", Value: environmentName}}
 			for _, imageRef := range slices.Sorted(maps.Keys(updates)) {
 				current, latest := notifications.UpdateVersions(updates[imageRef])
 				rows = append(rows, emailRow{
@@ -206,11 +213,12 @@ func (s *Service) BatchContainerUpdate(environmentName string, entries []notific
 		Title:        "Containers Updated",
 		NtfyTitle:    ntfyTitle,
 		DefaultTitle: notifications.BuildEmailSubject(environmentName, "Containers Updated"),
+		Level:        shoutrrrTypes.Info,
 		RenderEmail: s.emailRenderer(func(appURL string) emailData {
 			sorted := slices.SortedFunc(slices.Values(entries), func(a, b notifications.ContainerUpdateBatchEntry) int {
 				return cmp.Compare(a.ContainerName, b.ContainerName)
 			})
-			rows := []emailRow{{Label: "Environment", Value: environmentName}}
+			rows := []emailRow{{Label: "Agent", Value: environmentName}}
 			for _, entry := range sorted {
 				rows = append(rows, emailRow{
 					Label: entry.ContainerName,
@@ -244,6 +252,7 @@ func (s *Service) PruneReport(environmentName string, result *types.PruneAllResu
 		Title:        defaultTitle,
 		NtfyTitle:    kit.Ternary(len(result.Errors) > 0, "⚠️ System Prune Finished with Errors", "🧹 System Prune Complete"),
 		DefaultTitle: defaultTitle,
+		Level:        kit.Ternary(len(result.Errors) > 0, shoutrrrTypes.Warning, shoutrrrTypes.Info),
 		RenderEmail: s.emailRenderer(func(appURL string) emailData {
 			return emailData{
 				Subject: notifications.BuildEmailSubject(environmentName, fmt.Sprintf(
@@ -255,7 +264,7 @@ func (s *Service) PruneReport(environmentName string, result *types.PruneAllResu
 				Environment: environmentName,
 				Event:       string(notifications.NotificationEventPruneReport),
 				Rows: []emailRow{
-					{Label: "Environment", Value: environmentName},
+					{Label: "Agent", Value: environmentName},
 					{Label: "Status", Value: kit.Ternary(len(result.Errors) > 0, "Finished with errors: "+strings.Join(result.Errors, "; "), "Completed")},
 					{Label: "Total Reclaimed", Value: notifications.FormatBytes(result.SpaceReclaimed)},
 					{Label: "Containers", Value: notifications.FormatBytes(result.ContainerSpaceReclaimed)},
@@ -279,6 +288,7 @@ func (s *Service) AutoHeal(environmentName, containerName string) notifications.
 		Title:        defaultTitle,
 		NtfyTitle:    "❤️‍🩹 Container Auto-Healed",
 		DefaultTitle: defaultTitle,
+		Level:        shoutrrrTypes.Warning,
 		RenderEmail: s.emailRenderer(func(appURL string) emailData {
 			return emailData{
 				Subject:     notifications.BuildEmailSubject(environmentName, fmt.Sprintf("Auto Heal: Container '%s' Restarted", containerName)),
@@ -287,7 +297,7 @@ func (s *Service) AutoHeal(environmentName, containerName string) notifications.
 				Environment: environmentName,
 				Event:       string(notifications.NotificationEventAutoHeal),
 				Rows: []emailRow{
-					{Label: "Environment", Value: environmentName},
+					{Label: "Agent", Value: environmentName},
 					{Label: "Container", Value: containerName},
 				},
 				AppURL: appURL,
@@ -307,6 +317,7 @@ func (s *Service) MetricsAlert(environmentName string, alert types.NotificationD
 		Title:        defaultTitle,
 		NtfyTitle:    kit.Ternary(alert.Resolved, "✅ ", "⚠️ ") + heading,
 		DefaultTitle: defaultTitle,
+		Level:        kit.Ternary(alert.Resolved, shoutrrrTypes.Info, shoutrrrTypes.Warning),
 		RenderEmail: s.emailRenderer(func(appURL string) emailData {
 			unit := kit.Ternary(alert.Metric == types.MetricsAlertMetricCPUTemperature, "°C", "%")
 			return emailData{
@@ -316,7 +327,7 @@ func (s *Service) MetricsAlert(environmentName string, alert types.NotificationD
 				Environment: environmentName,
 				Event:       string(notifications.NotificationEventMetricsAlert),
 				Rows: []emailRow{
-					{Label: "Environment", Value: environmentName},
+					{Label: "Agent", Value: environmentName},
 					{Label: "Metric", Value: label},
 					{Label: "Value", Value: fmt.Sprintf("%.1f%s", alert.Value, unit)},
 					{Label: "Threshold", Value: fmt.Sprintf("%.0f%s", alert.Threshold, unit)},
@@ -353,17 +364,33 @@ func (s *Service) Deployment(environmentName string, deployment types.Notificati
 		rows = append(rows, emailRow{Label: "Changed service", Value: change})
 	}
 	rows = slices.DeleteFunc(rows, func(row emailRow) bool { return row.Value == "" })
-	var text strings.Builder
+	var text, markdown strings.Builder
 	text.WriteString(title)
+	fmt.Fprintf(&markdown, "**%s**\n", title)
 	for _, row := range rows {
 		fmt.Fprintf(&text, "\n%s: %s", row.Label, row.Value)
+		fmt.Fprintf(&markdown, "\n**%s:** %s", row.Label, kit.Ternary(
+			row.Label == "Link",
+			"<"+row.Value+">",
+			notifications.EscapeNotificationText(notifications.MessageFormatMarkdown, row.Value),
+		))
 	}
 	subject := notifications.BuildEmailSubject(environmentName, title+": "+deployment.Project)
 	return notifications.Content{
-		Text:         notifications.TextByFormat(func(notifications.MessageFormat) string { return text.String() }),
+		Text: notifications.TextByFormat(func(format notifications.MessageFormat) string {
+			switch format {
+			case notifications.MessageFormatHTML:
+				return html.EscapeString(text.String())
+			case notifications.MessageFormatMarkdown:
+				return markdown.String()
+			default:
+				return text.String()
+			}
+		}),
 		Title:        subject,
 		NtfyTitle:    title,
 		DefaultTitle: subject,
+		Level:        kit.Ternary(deployment.Failure == "", shoutrrrTypes.Info, shoutrrrTypes.Error),
 		RenderEmail: s.emailRenderer(func(appURL string) emailData {
 			return emailData{
 				Subject:     subject,
@@ -395,6 +422,7 @@ func (s *Service) ContainerEvent(environmentName, containerName string, eventTyp
 		Title:        defaultTitle,
 		NtfyTitle:    ntfyTitle,
 		DefaultTitle: defaultTitle,
+		Level:        shoutrrrTypes.Error,
 		RenderEmail: s.emailRenderer(func(appURL string) emailData {
 			return emailData{
 				Subject:     notifications.BuildEmailSubject(environmentName, fmt.Sprintf("%s: %s", title, containerName)),
@@ -403,7 +431,7 @@ func (s *Service) ContainerEvent(environmentName, containerName string, eventTyp
 				Environment: environmentName,
 				Event:       string(eventType),
 				Rows: []emailRow{
-					{Label: "Environment", Value: environmentName},
+					{Label: "Agent", Value: environmentName},
 					{Label: "Container", Value: containerName},
 				},
 				AppURL: appURL,
@@ -421,7 +449,7 @@ func (s *Service) TestEmail(environmentName string) notifications.Content {
 				Intro:       "Your email setup is working correctly!",
 				Environment: environmentName,
 				Event:       testEmailEvent,
-				Rows:        []emailRow{{Label: "Environment", Value: environmentName}},
+				Rows:        []emailRow{{Label: "Agent", Value: environmentName}},
 				AppURL:      appURL,
 			}
 		}),

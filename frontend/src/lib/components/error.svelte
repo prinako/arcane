@@ -1,11 +1,10 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { ResolvedPathname } from '$app/types';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as Empty from '@getarcaneapp/ui/empty';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
 	import { useEnvironmentSettings } from '#lib/hooks/use-environment-settings.svelte.js';
 	import { ErrorNotFoundIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -78,7 +77,7 @@
 		<Empty.Content>
 			<div class="flex flex-col gap-3">
 				{#if showButton}
-					<ArcaneButton action="base" customLabel={actionLabel} onclick={() => goto(actionHref)} />
+					<ArcaneButton action="base" customLabel={actionLabel} href={actionHref} />
 				{/if}
 			</div>
 		</Empty.Content>

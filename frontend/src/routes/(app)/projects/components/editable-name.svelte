@@ -1,12 +1,12 @@
 <script lang="ts">
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as ArcaneTooltip from '@getarcaneapp/ui/arcane-tooltip';
+	import { Input } from '@getarcaneapp/ui/input';
+	import { cn } from '@getarcaneapp/ui/utils';
 	import { tick } from 'svelte';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import * as ArcaneTooltip from '#lib/components/arcane-tooltip/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import { InfoIcon, EditIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { cn } from '#lib/utils.js';
 
 	let {
 		value = $bindable(),
@@ -76,17 +76,18 @@
 			disabled={!canEdit}
 		/>
 	{:else if variant === 'block'}
-		<h1 class="m-0 flex w-full items-center">
+		<h1 class="m-0 flex w-full items-center pt-3">
 			<button
 				type="button"
-				class="min-h-8 w-full rounded-md bg-transparent px-1 py-1 text-center text-base font-semibold transition-colors hover:bg-muted/50 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 {error
-					? 'border border-destructive'
-					: ''}"
+				class={[
+					'min-h-8 w-full rounded-md bg-transparent px-1 py-1 text-center text-base font-semibold transition-colors hover:bg-muted/50 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+					error && 'border border-destructive'
+				]}
 				title={canEdit ? `${shownValue || placeholder} (tap to edit)` : shownValue || placeholder}
 				onclick={beginEdit}
 				disabled={!canEdit}
 			>
-				<span class="block truncate {!shownValue && placeholder ? 'text-muted-foreground' : ''}">
+				<span class={['block truncate', !shownValue && placeholder && 'text-muted-foreground']}>
 					{shownValue || placeholder}
 				</span>
 			</button>
@@ -101,7 +102,9 @@
 			</div>
 		{:else}
 			<div class="flex items-center justify-center">
-				<span class="inline-flex cursor-help items-center gap-0.5 text-4xs whitespace-nowrap text-muted-foreground opacity-40">
+				<span
+					class="inline-flex cursor-help items-center gap-0.5 text-4xs whitespace-nowrap text-muted-foreground opacity-40"
+				>
 					<InfoIcon class="size-1.5" />
 					{m.cannot_edit()}
 				</span>

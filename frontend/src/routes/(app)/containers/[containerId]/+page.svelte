@@ -2,9 +2,10 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import * as Tabs from '@getarcaneapp/ui/tabs';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { mode } from 'mode-watcher';
-	import { watch } from 'runed';
 	import { onMount, tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { parse as parseYaml } from 'yaml';
@@ -19,11 +20,11 @@
 	import { runPluginAction } from '#lib/components/plugins/actions.js';
 	import PluginFrame from '#lib/components/plugins/plugin-frame.svelte';
 	import ResourceNotFound from '#lib/components/resource-not-found.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import { EmptyState } from '#lib/components/states/index.js';
 	import { usePluginHooks } from '#lib/hooks/use-plugins.svelte.js';
 	import { useUrlTab } from '#lib/hooks/use-url-tab.svelte.js';
 	import {
+		AlertIcon,
 		VolumesIcon,
 		FileTextIcon,
 		SettingsIcon,
@@ -50,11 +51,15 @@
 	import { projectWorkspaceService } from '#lib/services/project-workspace-service.js';
 	import { activityStore } from '#lib/stores/activity.store.svelte.js';
 	import settingsStore from '#lib/stores/config-store.svelte.js';
-	import type { ContainerDetails, ContainerNetworkSettings, ContainerStats as ContainerStatsType } from '#lib/types/container.js';
-	import type { ProjectIncludeFile } from '#lib/types/project.js';
-	import type { DashboardWidgetConfig } from '#lib/types/user.js';
+	import type {
+		ContainerDetails,
+		ContainerNetworkSettings,
+		DashboardWidgetConfig,
+		ProjectIncludeFile,
+		StatsStreamPayload
+	} from '#lib/types/api.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
-	import { hasPermission } from '#lib/utils/auth.js';
+	import { hasPermission, scopedStreamNeedsAgentUpgrade } from '#lib/utils/auth.js';
 	import { runContainerLifecycleAction, confirmAndUpdateContainer } from '#lib/utils/container-actions.js';
 	import { autoUpdateLabelControl } from '#lib/utils/container-auto-update.js';
 	import { createContainerUpdateActivityTracker } from '#lib/utils/container-update-activities.js';
@@ -90,7 +95,7 @@
 	const container = $derived(
 		containerQuery.error instanceof APIError && containerQuery.error.status === 404 ? undefined : containerQuery.data
 	);
-	let stats = $state(null as ContainerStatsType | null);
+	let stats = $state.raw<StatsStreamPayload | null>(null);
 
 	let autoScrollLogs = $state(true);
 	let hasInitialStatsLoaded = $state(false);
@@ -123,13 +128,13 @@
 	const containerDisplayName = $derived(container?.name || m.common_not_found_title({ resource: m.containers() }));
 	const containerIconUrl = $derived(getThemedIconUrl(container, mode.current));
 
-	const calculateCPUPercent = (statsData: ContainerStatsType | null): number => {
+	const calculateCPUPercent = (statsData: StatsStreamPayload | null): number => {
 		if (!statsData || !statsData.cpu_stats || !statsData.precpu_stats) {
 			return 0;
 		}
 
 		const cpuDelta = statsData.cpu_stats.cpu_usage.total_usage - (statsData.precpu_stats.cpu_usage?.total_usage || 0);
-		const systemDelta = statsData.cpu_stats.system_cpu_usage - (statsData.precpu_stats.system_cpu_usage || 0);
+		const systemDelta = (statsData.cpu_stats.system_cpu_usage || 0) - (statsData.precpu_stats.system_cpu_usage || 0);
 
 		if (systemDelta > 0 && cpuDelta > 0) {
 			const cpuPercent = (cpuDelta / systemDelta) * 100.0;
@@ -202,7 +207,9 @@
 
 	// The details response carries the stored check for this container's current
 	// policy; an older agent that omits it reports no status rather than "up to date".
-	const updateInfo = $derived(hasPermission('image-updates:read', currentEnvId) ? (container?.updateInfo ?? null) : null);
+	const updateInfo = $derived(
+		hasPermission('image-updates:read', currentEnvId) ? (container?.updateInfo ?? null) : null
+	);
 	const blockedTitle = $derived(blockedUpdateTitle(updateInfo));
 	const canReadReleaseNotes = $derived(
 		hasPermission('image-updates:read', currentEnvId) && !!container?.image && !container.image.startsWith('sha256:')
@@ -299,9 +306,11 @@
 		});
 	}
 	const showStats = $derived(!!container?.state?.running);
+	const statsUpgradeRequired = $derived(scopedStreamNeedsAgentUpgrade(currentEnvId, 'containers:read'));
 	const showShell = $derived(containerStatus === 'running' && canExecShell);
 	const hasHealthcheck = $derived(
-		!!(container?.config?.healthcheck?.test && container.config.healthcheck.test.length > 0) || !!container?.state?.health
+		!!(container?.config?.healthcheck?.test && container.config.healthcheck.test.length > 0) ||
+			!!container?.state?.health
 	);
 
 	const composeInfo = $derived(container?.composeInfo ?? null);
@@ -317,8 +326,9 @@
 		enabled: projectNameQuery.isSuccess && !projectNameQuery.data.data.some((p) => p.name === composeProjectName)
 	}));
 	const matchedProjectId = $derived(
-		[...(projectNameQuery.data?.data ?? []), ...(projectSearchQuery.data?.data ?? [])].find((p) => p.name === composeProjectName)
-			?.id ?? ''
+		[...(projectNameQuery.data?.data ?? []), ...(projectSearchQuery.data?.data ?? [])].find(
+			(p) => p.name === composeProjectName
+		)?.id ?? ''
 	);
 	const projectQuery = createQuery(() => ({
 		...projectDetailQuery(currentEnvId, matchedProjectId),
@@ -331,15 +341,8 @@
 				(projectSearchQuery.isEnabled && projectSearchQuery.isPending) ||
 				(!!matchedProjectId && projectQuery.isPending))
 	);
-	watch(
-		() => projectNameQuery.error ?? projectSearchQuery.error ?? projectQuery.error,
-		(error) => {
-			if (error) {
-				toast.error(m.common_load_failed({ resource: m.resource_project() }), {
-					description: extractApiErrorMessage(error)
-				});
-			}
-		}
+	const projectError = $derived(
+		project ? null : (projectNameQuery.error ?? projectSearchQuery.error ?? projectQuery.error)
 	);
 	const quadletHref = $derived(quadletUnitHref(container?.labels, currentEnvId));
 	const composeServiceName = $derived(composeInfo?.serviceName ?? '');
@@ -398,7 +401,7 @@
 		resolveServiceComposeSource(projectId, projectComposeContent, projectIncludeFiles, composeServiceName, composeInfo)
 	);
 
-	const showComposeTab = $derived(!!composeInfo && !!project);
+	const showComposeTab = $derived(!!composeInfo && (!!project || !!projectError));
 
 	const hooks = usePluginHooks(() => currentEnvId);
 	const pluginTabs = $derived(hooks.at('container.tab'));
@@ -463,7 +466,7 @@
 			return environmentHref(`/projects/${projectId}`, currentEnvId);
 		}
 
-		return '/containers';
+		return resolve('/(app)/containers');
 	});
 
 	const containerExtraActions = $derived.by((): ActionButton[] => {
@@ -519,7 +522,7 @@
 				label: m.compose_convert_action(),
 				icon: ProjectsIcon,
 				group: 'manage',
-				href: `/projects/new?fromContainers=${container.id}&fromEnv=${encodeURIComponent(currentEnvId)}`
+				href: resolve(`/(app)/projects/new?fromContainers=${container.id}&fromEnv=${encodeURIComponent(currentEnvId)}`)
 			});
 		}
 		if (canUpdateContainer && updateInfo?.hasUpdate) {
@@ -567,14 +570,20 @@
 			environmentIds: [currentEnvId],
 			resourceId: container.id
 		};
-		list.push(pinDashboardAction('pin-dashboard', m.pin_to_dashboard(), () => createDashboardWidget('resource', target)));
+		list.push(
+			pinDashboardAction('pin-dashboard', m.pin_to_dashboard(), () => createDashboardWidget('resource', target))
+		);
 		if (showStats) {
 			list.push(
-				pinDashboardAction('pin-stats', m.pin_stats_to_dashboard(), () => createDashboardWidget('containerStats', target))
+				pinDashboardAction('pin-stats', m.pin_stats_to_dashboard(), () =>
+					createDashboardWidget('containerStats', target)
+				)
 			);
 		}
 		if (canViewLogs) {
-			list.push(pinDashboardAction('pin-logs', m.pin_logs_to_dashboard(), () => createDashboardWidget('containerLogs', target)));
+			list.push(
+				pinDashboardAction('pin-logs', m.pin_logs_to_dashboard(), () => createDashboardWidget('containerLogs', target))
+			);
 		}
 		if (canKillContainer && (isContainerRunning || isContainerPaused)) {
 			list.push({
@@ -600,10 +609,10 @@
 			class="size-5"
 			containerClass="size-9"
 		/>
-		<div class="flex min-w-0 items-center">
+		<div class="flex min-w-0 items-center @max-xl:contents">
 			<EnvironmentDestinationSelect value={currentEnvId} variant="prefix" readonly />
 			<h1
-				class="max-w-40 min-w-0 truncate text-sm font-semibold sm:max-w-56 md:max-w-72 lg:max-w-88"
+				class="min-w-0 truncate text-sm font-semibold sm:max-w-56 md:max-w-72 lg:max-w-88"
 				title={containerDisplayName}
 			>
 				{containerDisplayName}
@@ -641,6 +650,15 @@
 {/snippet}
 
 {#snippet containerComposeTab()}
+	{#if projectError}
+		<Tabs.Content value="compose" class="h-full">
+			<EmptyState
+				icon={AlertIcon}
+				title={m.common_load_failed({ resource: m.resource_project() })}
+				description={extractApiErrorMessage(projectError)}
+			/>
+		</Tabs.Content>
+	{/if}
 	{#await serviceComposeSourcePromise then serviceComposeSource}
 		{#if project && serviceComposeSource}
 			<Tabs.Content value="compose" class="h-full min-h-0">
@@ -688,7 +706,8 @@
 						{memoryLimitFormatted}
 						{memoryUsagePercent}
 						loading={!hasInitialStatsLoaded}
-						streamError={statsError}
+						streamError={statsError || statsUpgradeRequired}
+						upgradeRequired={statsUpgradeRequired}
 					/>
 				{/if}
 				<MetricsHistoryPanel environmentId={currentEnvId} target={{ kind: 'container', containerId: container.id }} />

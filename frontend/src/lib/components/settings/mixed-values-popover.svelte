@@ -1,7 +1,7 @@
 <script lang="ts">
+	import * as Popover from '@getarcaneapp/ui/popover';
 	import type { Snippet } from 'svelte';
 
-	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { ArrowRightIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { MixedSettingValue } from '#lib/types/ui/settings.js';
@@ -22,7 +22,12 @@
 			</button>
 		{/snippet}
 	</Popover.Trigger>
-	<Popover.Content align="start" variant="panel" class="w-80 overflow-hidden" onOpenAutoFocus={(event) => event.preventDefault()}>
+	<Popover.Content
+		align="start"
+		variant="panel"
+		class="w-80 overflow-hidden"
+		onOpenAutoFocus={(event) => event.preventDefault()}
+	>
 		<p class="px-4 pt-3 pb-2 text-xs text-muted-foreground">{m.mixed_across_selected_environments()}</p>
 		<div class="divide-y divide-border/50 border-t border-border/50">
 			{#each values as value, index (index)}

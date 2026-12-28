@@ -1,15 +1,15 @@
 <script lang="ts">
+	import { Input } from '@getarcaneapp/ui/input';
+	import { Label } from '@getarcaneapp/ui/label';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
+	import { Switch } from '@getarcaneapp/ui/switch';
 	import type { Snippet } from 'svelte';
 
 	import FormInput from '#lib/components/form/form-input.svelte';
 	import SelectWithLabel from '#lib/components/form/select-with-label.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import WorkspaceFileTreePanel from '#lib/components/workspace-file-tree-panel.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { WorkspaceFileEntry } from '#lib/types/workspace.js';
+	import type { WorkspaceFileEntry } from '#lib/types/api.js';
 	import type { WorkspaceDisplayEntry } from '#lib/utils/workspace-files.js';
 
 	import type { GitOpsSyncFormState } from './gitops-sync-form.svelte';
@@ -197,7 +197,9 @@
 {#if showBackupSummary}
 	<div class="space-y-1 text-xs text-muted-foreground">
 		<p>
-			{bidirectional ? m.syncs_files_with({ count: backupPaths.length }) : m.commits_files_to({ count: backupPaths.length })}
+			{bidirectional
+				? m.syncs_files_with({ count: backupPaths.length })
+				: m.commits_files_to({ count: backupPaths.length })}
 			<span class="font-mono break-all text-foreground">{backupSummaryDestination}</span>
 		</p>
 		<p class="font-mono break-all">{backupPaths.join(', ')}</p>

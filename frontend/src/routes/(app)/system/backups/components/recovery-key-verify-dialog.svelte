@@ -1,20 +1,30 @@
 <script lang="ts">
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
+	import * as Alert from '@getarcaneapp/ui/alert';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Badge, type BadgeVariant } from '@getarcaneapp/ui/badge';
+	import { ResponsiveDialog } from '@getarcaneapp/ui/responsive-dialog';
+
 	import TextInputWithLabel from '#lib/components/form/text-input-with-label.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Badge, type BadgeVariant } from '#lib/components/ui/badge/index.js';
-	import { ResponsiveDialog } from '#lib/components/ui/responsive-dialog/index.js';
-	import { AlertIcon, CloudStorageIcon, InfoIcon, ShieldCheckIcon, ShieldXIcon, VolumesIcon } from '#lib/icons/index.js';
+	import {
+		AlertIcon,
+		CloudStorageIcon,
+		InfoIcon,
+		ShieldCheckIcon,
+		ShieldXIcon,
+		VolumesIcon
+	} from '#lib/icons/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { systemBackupService } from '#lib/services/system-backup-service.js';
-	import type { RecoveryKeyCheckStatus, SystemBackupRecoveryKeyCheck } from '#lib/types/backup.js';
+	import type { BackupRepositoryKeyCheck, SystemBackupRecoveryKeyCheck } from '#lib/types/api.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { backupDestinationLabel, backupDestinationName } from '#lib/utils/backups.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
+	import { recoveryKeySchema } from '../backup-form-schemas';
+
 	let { open = $bindable(false), recoveryKeyStored }: { open: boolean; recoveryKeyStored: boolean } = $props();
 
-	const statusBadges: Record<RecoveryKeyCheckStatus, { label: () => string; variant: BadgeVariant }> = {
+	const statusBadges: Record<BackupRepositoryKeyCheck['status'], { label: () => string; variant: BadgeVariant }> = {
 		valid: { label: m.key_opens, variant: 'green' },
 		invalid: { label: m.wrong_key, variant: 'red' },
 		missing: { label: m.system_backups_empty_title, variant: 'gray' },
@@ -24,9 +34,9 @@
 
 	let recoveryKey = $state('');
 	let verifying = $state(false);
-	let result = $state<SystemBackupRecoveryKeyCheck | null>(null);
+	let result = $state.raw<SystemBackupRecoveryKeyCheck | null>(null);
 	let session = 0;
-	const keyMissing = $derived(!recoveryKeyStored && !recoveryKey.trim());
+	const key = $derived(recoveryKeySchema({ optional: recoveryKeyStored }).safeParse(recoveryKey));
 	const rejected = $derived(result?.repositories.filter((item) => item.status === 'invalid').length ?? 0);
 	const unreachable = $derived(result?.repositories.filter((item) => item.status === 'error').length ?? 0);
 	const opened = $derived(result?.repositories.filter((item) => item.status === 'valid').length ?? 0);
@@ -41,12 +51,12 @@
 
 	async function verify(event?: SubmitEvent) {
 		event?.preventDefault();
-		if (verifying || keyMissing) return;
+		if (verifying || !key.success) return;
 		result = null;
 		verifying = true;
 		const requestSession = session;
 		await handleApiResultWithCallbacks({
-			result: await tryCatch(systemBackupService.verifyRecoveryKey(recoveryKey.trim())),
+			result: await tryCatch(systemBackupService.verifyRecoveryKey(key.data)),
 			message: m.verify_recovery_key_failed(),
 			setLoadingState: (value) => {
 				verifying = value;
@@ -70,9 +80,10 @@
 			id="verify-recovery-key"
 			name="verify-recovery-key"
 			label={m.system_backups_recovery_key()}
-			description={recoveryKeyStored
-				? m.system_backups_recovery_key_saved_description()
-				: m.system_backups_recovery_key_required()}
+			description={
+				recoveryKeyStored ? m.system_backups_recovery_key_saved_description() : m.system_backups_recovery_key_required()
+			}
+			error={recoveryKey.trim() ? key.error?.issues[0]?.message : undefined}
 			type={textSecurity ? 'text' : 'password'}
 			bind:value={recoveryKey}
 			onChange={() => (result = null)}
@@ -123,7 +134,9 @@
 			{/if}
 
 			<ul class="divide-y rounded-md border" data-testid="recovery-key-verify-results">
-				{#each result.repositories as item (`${item.kind}:${item.destination}:${item.s3DestinationId ?? ''}:${item.instanceId ?? ''}`)}
+				{#each
+					result.repositories as item (`${item.kind}:${item.destination}:${item.s3DestinationId ?? ''}:${item.instanceId ?? ''}`)
+				}
 					{const badge = $derived(statusBadges[item.status])}
 					{const LocationIcon = $derived(item.destination === 'local' ? VolumesIcon : CloudStorageIcon)}
 					<li class="flex items-center justify-between gap-3 px-3 py-2.5">
@@ -136,9 +149,9 @@
 								<p class="truncate text-xs text-muted-foreground" title={item.error}>
 									{backupDestinationName(item) || backupDestinationLabel(item.destination)}
 									{#if item.instanceId}· {m.instance_id({ id: item.instanceId })}{/if}
-									{#if item.status === 'valid'}· {item.snapshots === 1
-											? m.snapshot_count_one()
-											: m.snapshot_count({ count: item.snapshots })}{/if}
+									{#if item.status === 'valid'}
+										· {item.snapshots === 1 ? m.snapshot_count_one() : m.snapshot_count({ count: item.snapshots })}
+									{/if}
 									{#if item.error}· {item.error}{/if}
 								</p>
 							</div>
@@ -158,7 +171,7 @@
 			customLabel={m.verify_recovery_key()}
 			onclick={() => verify()}
 			loading={verifying}
-			disabled={verifying || keyMissing}
+			disabled={verifying || !key.success}
 		/>
 	{/snippet}
 </ResponsiveDialog>

@@ -8,7 +8,9 @@
 </script>
 
 <script lang="ts">
-	import { Input } from '#lib/components/ui/input/index.js';
+	import { Input } from '@getarcaneapp/ui/input';
+	import * as Select from '@getarcaneapp/ui/select';
+
 	import { m } from '#lib/paraglide/messages.js';
 
 	import RowListEditor from './row-list-editor.svelte';
@@ -22,7 +24,11 @@
 	} = $props();
 </script>
 
-<RowListEditor bind:rows {disabled} createRow={() => ({ hostIp: '', hostPort: '', containerPort: '', protocol: 'tcp' })}>
+<RowListEditor
+	bind:rows
+	{disabled}
+	createRow={() => ({ hostIp: '', hostPort: '', containerPort: '', protocol: 'tcp' })}
+>
 	{#snippet children(row)}
 		<Input
 			type="text"
@@ -50,9 +56,19 @@
 			mono
 			class="flex-1"
 		/>
-		<select bind:value={row.protocol} {disabled} class="min-w-16 rounded-md border bg-background px-3 py-2 text-sm">
-			<option value="tcp">{m.protocol_tcp()}</option>
-			<option value="udp">{m.protocol_udp()}</option>
-		</select>
+		<Select.Root
+			type="single"
+			value={row.protocol}
+			{disabled}
+			onValueChange={(value) => (row.protocol = value === 'udp' ? 'udp' : 'tcp')}
+		>
+			<Select.Trigger class="w-full sm:w-24" aria-label={m.protocol()}>
+				{row.protocol === 'udp' ? m.protocol_udp() : m.protocol_tcp()}
+			</Select.Trigger>
+			<Select.Content>
+				<Select.Item value="tcp">{m.protocol_tcp()}</Select.Item>
+				<Select.Item value="udp">{m.protocol_udp()}</Select.Item>
+			</Select.Content>
+		</Select.Root>
 	{/snippet}
 </RowListEditor>

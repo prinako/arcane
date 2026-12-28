@@ -4,7 +4,8 @@
 
 	import { m } from '#lib/paraglide/messages.js';
 	import { pluginPageQuery } from '#lib/query/plugins.js';
-	import type { PluginEnvironment, PluginInfo } from '#lib/types/plugin.js';
+	import type { PluginInfo } from '#lib/types/api.js';
+	import type { PluginEnvironment } from '#lib/types/ui/plugin.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 
 	import { callPlugin } from './actions.js';
@@ -34,7 +35,7 @@
 	);
 
 	function attach(frame: HTMLIFrameElement) {
-		const id = plugin.id;
+		const id = untrack(() => plugin.id);
 		const available = untrack(() => environments);
 		return connect(frame, source, async (method, params = {}, environmentIds) => {
 			const selected = available.filter((environment) => !environmentIds || environmentIds.includes(environment.id));
@@ -59,7 +60,10 @@
 			title={plugin.title ?? plugin.name}
 			hidden={target === 'app'}
 			referrerpolicy="no-referrer"
-			class={['w-full', target !== 'dashboard.widget' && 'rounded-xl bg-card/10 outline -outline-offset-1 outline-border/70']}
+			class={[
+				'w-full',
+				target !== 'dashboard.widget' && 'rounded-xl bg-card/10 outline -outline-offset-1 outline-border/70'
+			]}
 		></iframe>
 	{/key}
 {:else}

@@ -1,6 +1,7 @@
 <script lang="ts">
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
+
 	import ActionMenuItem from '#lib/components/arcane-table/cells/action-menu-item.svelte';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { usePluginHooks, type PluginResource } from '#lib/hooks/use-plugins.svelte.js';
 	import { CodeIcon } from '#lib/icons/index.js';
 
@@ -11,7 +12,9 @@
 	const actions = $derived(
 		hooks
 			.at(`${type}.actions`)
-			.flatMap(({ title, action, plugin }) => (action ? [{ title, action, pluginId: plugin.id, resource: type, id, envId }] : []))
+			.flatMap(({ title, action, plugin }) =>
+				action ? [{ title, action, pluginId: plugin.id, resource: type, id, envId }] : []
+			)
 	);
 </script>
 

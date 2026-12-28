@@ -1,15 +1,16 @@
 <script lang="ts">
+	import { Badge } from '@getarcaneapp/ui/badge';
+
 	import { DetailCard, KeyValueCard, KeyValueGrid } from '#lib/components/resource-detail/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { NetworksIcon, GlobeIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { SwarmServiceNetworkDetail, SwarmServicePort } from '#lib/types/swarm.js';
-	import type { ServiceNetworkAttachment, ServiceVirtualIP } from '#lib/types/ui/swarm.js';
+	import type { SwarmServiceNetworkDetail, SwarmServicePort } from '#lib/types/api.js';
+	import type { EndpointVirtualIP, NetworkAttachmentConfig } from '#lib/types/api.js';
 
 	interface Props {
 		ports: SwarmServicePort[];
-		networks: ServiceNetworkAttachment[];
-		virtualIPs: ServiceVirtualIP[];
+		networks: NetworkAttachmentConfig[];
+		virtualIPs: EndpointVirtualIP[];
 		networkDetails: Record<string, SwarmServiceNetworkDetail>;
 	}
 
@@ -38,17 +39,17 @@
 	const vipMap = $derived.by(() => {
 		const map: Record<string, string> = {};
 		for (const vip of virtualIPs) {
-			const id = vip.networkID;
-			const addr = vip.addr;
+			const id = vip.NetworkID;
+			const addr = vip.Addr;
 			if (id && addr) map[id] = addr;
 		}
 		return map;
 	});
 </script>
 
-{#snippet networkAttachment(network: ServiceNetworkAttachment)}
-	{const networkId = $derived(network.target)}
-	{const aliases = $derived(network.aliases)}
+{#snippet networkAttachment(network: NetworkAttachmentConfig)}
+	{const networkId = $derived(network.Target ?? '')}
+	{const aliases = $derived(network.Aliases ?? [])}
 	{const vip = $derived(vipMap[networkId])}
 	{const info = $derived(networkDetails[networkId])}
 	<section class="py-5 first:pt-0 last:pb-0">
@@ -81,9 +82,7 @@
 		<div>
 			<div class="mb-2 flex items-center justify-between">
 				<div>
-					<div class="text-sm font-semibold text-foreground">
-						{m.config_only()}: {configNetwork.name}
-					</div>
+					<div class="text-sm font-semibold text-foreground">{m.config_only()}: {configNetwork.name}</div>
 					<div class="mt-1 flex flex-wrap items-center gap-1.5">
 						{#if configNetwork.driver}
 							<Badge variant="gray" size="sm">{configNetwork.driver}</Badge>
@@ -182,7 +181,9 @@
 			{/if}
 			{#if cfg.ipRange}
 				<div class="flex flex-col sm:flex-row sm:items-center">
-					<span class="w-full text-sm font-medium text-muted-foreground sm:w-16">{m.networks_ipam_iprange_label()}:</span>
+					<span class="w-full text-sm font-medium text-muted-foreground sm:w-16">
+						{m.networks_ipam_iprange_label()}:
+					</span>
 					<code
 						class="cursor-pointer rounded-xl bg-muted px-1.5 py-0.5 font-mono text-xs break-all text-muted-foreground select-all sm:text-sm"
 					>
@@ -195,9 +196,16 @@
 {/snippet}
 
 <div class="space-y-6">
-	<DetailCard icon={GlobeIcon} title={m.common_port_mappings()} empty={ports.length === 0} emptyMessage={m.containers_no_ports()}>
+	<DetailCard
+		icon={GlobeIcon}
+		title={m.common_port_mappings()}
+		empty={ports.length === 0}
+		emptyMessage={m.containers_no_ports()}
+	>
 		<div class="flex flex-wrap gap-2">
-			{#each ports as port (`${port.publishedPort ?? 'internal'}:${port.targetPort}/${port.protocol}:${port.publishMode ?? ''}`)}
+			{#each
+				ports as port (`${port.publishedPort ?? 'internal'}:${port.targetPort}/${port.protocol}:${port.publishMode ?? ''}`)
+			}
 				<Badge variant="gray">{formatPort(port)}</Badge>
 			{/each}
 		</div>
@@ -210,7 +218,7 @@
 		emptyMessage={m.containers_no_networks_connected()}
 	>
 		<div class="divide-y divide-border/60">
-			{#each networks as network (network.target)}
+			{#each networks as network (network.Target)}
 				{@render networkAttachment(network)}
 			{/each}
 		</div>
