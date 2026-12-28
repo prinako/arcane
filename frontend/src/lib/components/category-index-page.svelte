@@ -1,12 +1,12 @@
 <script lang="ts">
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Card } from '@getarcaneapp/ui/card';
+	import * as InputGroup from '@getarcaneapp/ui/input-group';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
 	import type { Snippet } from 'svelte';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import { SettingLock } from '#lib/components/badges/index.js';
 	import SettingsSection from '#lib/components/settings/settings-section.svelte';
-	import { Card } from '#lib/components/ui/card/index.js';
-	import * as InputGroup from '#lib/components/ui/input-group/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { SearchIcon, ArrowRightIcon, CloseIcon } from '#lib/icons/index.js';
 
 	import type { CategoryGroup, NormalizedCategory } from './category-index-page.types';
@@ -61,7 +61,7 @@
 	<header class="space-y-4 sm:space-y-6">
 		<div class="flex items-start justify-between gap-4">
 			<div class="min-w-0">
-				<h1 class="text-2xl font-semibold tracking-tight">{title}</h1>
+				<h1 class="text-2xl font-semibold">{title}</h1>
 				{#if subtitle}
 					<p class="mt-1 text-sm text-muted-foreground">{subtitle}</p>
 				{/if}
@@ -121,7 +121,9 @@
 							</span>
 							<span class="min-w-0 flex-1">
 								<span class="block truncate text-sm font-semibold">{category.title}</span>
-								<span class="mt-0.5 line-clamp-2 text-xs-plus leading-5 text-muted-foreground">{category.description}</span>
+								<span class="mt-0.5 line-clamp-2 text-xs-plus leading-5 text-muted-foreground">
+									{category.description}
+								</span>
 							</span>
 							<ArrowRightIcon class="size-4 shrink-0 text-muted-foreground" />
 						</a>
@@ -173,7 +175,13 @@
 										</p>
 									</div>
 								</div>
-								<ArcaneButton action="base" tone="outline" href={result.href} class="shrink-0" customLabel={goToPageLabel} />
+								<ArcaneButton
+									action="base"
+									tone="outline"
+									href={result.href}
+									class="shrink-0"
+									customLabel={goToPageLabel}
+								/>
 							</div>
 
 							{#if result.matchingItems && result.matchingItems.length > 0}

@@ -1,15 +1,15 @@
 <script lang="ts">
+	import * as Alert from '@getarcaneapp/ui/alert';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
 	import { createQuery } from '@tanstack/svelte-query';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import EnvironmentCell from '#lib/components/arcane-table/cells/environment-cell.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { AlertIcon, ClockIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { imageBuildListQuery } from '#lib/query/images.js';
 	import { environmentStore } from '#lib/stores/environment.store.svelte.js';
-	import type { ImageBuildRecord, ImageBuildStatus } from '#lib/types/image.js';
+	import type { ImageBuildRecord } from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
@@ -33,7 +33,7 @@
 		running: 'bg-info',
 		success: 'bg-success',
 		failed: 'bg-destructive'
-	} satisfies Record<ImageBuildStatus, string>;
+	} satisfies Record<ImageBuildRecord['status'], string>;
 
 	let open = $state(false);
 	const environments = $derived(readableEnvironments('images:list'));
@@ -53,7 +53,6 @@
 				{...props}
 				action="base"
 				tone="outline"
-				size="sm"
 				icon={ClockIcon}
 				showLabel={false}
 				aria-label={m.build_history()}
@@ -74,7 +73,9 @@
 						size="sm"
 						icon={AlertIcon}
 						description={m.all_environments_unavailable({
-							environments: failedEnvironments.map(({ environment, message }) => `${environment.name} (${message})`).join(', ')
+							environments: failedEnvironments
+								.map(({ environment, message }) => `${environment.name} (${message})`)
+								.join(', ')
 						})}
 					/>
 				{/if}
@@ -83,7 +84,10 @@
 						variant="warning-subtle"
 						size="sm"
 						icon={AlertIcon}
-						description={m.all_environments_excluded({ count: excludedCount, limit: environments.length - excludedCount })}
+						description={m.all_environments_excluded({
+							count: excludedCount,
+							limit: environments.length - excludedCount
+						})}
 					/>
 				{/if}
 			</div>
@@ -91,7 +95,9 @@
 		{#if historyQuery.isPending}
 			<p class="px-2 py-1.5 text-sm text-muted-foreground" role="status">{m.common_loading()}</p>
 		{:else if historyQuery.error}
-			<p class="px-2 py-1.5 text-sm text-muted-foreground" role="status">{extractApiErrorMessage(historyQuery.error)}</p>
+			<p class="px-2 py-1.5 text-sm text-muted-foreground" role="status">
+				{extractApiErrorMessage(historyQuery.error)}
+			</p>
 		{:else if builds.length === 0 && failedEnvironments.length === 0 && excludedCount === 0}
 			<p class="px-2 py-1.5 text-sm text-muted-foreground" role="status">{m.image_build_history_empty_title()}</p>
 		{:else}
@@ -105,7 +111,9 @@
 					</span>
 					<span class="min-w-0 flex-1">
 						<span class="block font-medium wrap-anywhere">{build.tags?.join(', ') || getBuildTitle(build)}</span>
-						<span class="block text-xs wrap-anywhere text-muted-foreground">{formatBuildTimestamp(build.createdAt)}</span>
+						<span class="block text-xs wrap-anywhere text-muted-foreground">
+							{formatBuildTimestamp(build.createdAt)}
+						</span>
 					</span>
 					<span
 						role="img"

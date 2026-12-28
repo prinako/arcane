@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { Input } from '#lib/components/ui/input/index.js';
+	import { Input } from '@getarcaneapp/ui/input';
+	import { cn } from '@getarcaneapp/ui/utils';
+
 	import type { UseLogPreferences } from '#lib/hooks/use-log-preferences.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { cn } from '#lib/utils.js';
 
 	import LogControls from './log-controls.svelte';
 	import LogViewer from './log-viewer.svelte';
@@ -72,7 +73,13 @@
 		</div>
 	</div>
 	<div class="shrink-0 px-1.5 pb-1.5 sm:hidden">
-		<Input type="search" placeholder={m.common_search()} bind:value={searchTerm} size="sm" aria-label={m.common_search()} />
+		<Input
+			type="search"
+			placeholder={m.common_search()}
+			bind:value={searchTerm}
+			size="sm"
+			aria-label={m.common_search()}
+		/>
 	</div>
 	<LogViewer
 		class={viewerClass}

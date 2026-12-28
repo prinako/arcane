@@ -1,12 +1,13 @@
 <script lang="ts">
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { ResponsiveDialog } from '#lib/components/ui/responsive-dialog/index.js';
-	import * as Select from '#lib/components/ui/select/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import { ResponsiveDialog } from '@getarcaneapp/ui/responsive-dialog';
+	import * as Select from '@getarcaneapp/ui/select';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
+
 	import { ArrowRightIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { imageService } from '#lib/services/image-service.js';
-	import type { ImageAttestation, ImageAttestationList, ImageDetailSummary } from '#lib/types/image.js';
+	import type { ImageAttestation, ImageAttestationList, ImageDetailSummary } from '#lib/types/api.js';
 	import { bytes } from '#lib/utils/formatting.js';
 
 	const ALL_FILTER = '__all__';
@@ -17,7 +18,7 @@
 	let selectedPlatform = $state(ALL_FILTER);
 	let selectedPredicateType = $state(ALL_FILTER);
 	let detailsOpen = $state(false);
-	let selectedAttestation = $state<ImageAttestation | null>(null);
+	let selectedAttestation = $state.raw<ImageAttestation | null>(null);
 
 	function openDetails(attestation: ImageAttestation) {
 		selectedAttestation = attestation;
@@ -130,7 +131,9 @@
 			</div>
 		{:else}
 			<div class="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60">
-				{#each attestations as attestation (attestation.digest + attestation.predicateType + (attestation.platform ?? ''))}
+				{#each
+					attestations as attestation (attestation.digest + attestation.predicateType + (attestation.platform ?? ''))
+				}
 					<button
 						type="button"
 						onclick={() => openDetails(attestation)}

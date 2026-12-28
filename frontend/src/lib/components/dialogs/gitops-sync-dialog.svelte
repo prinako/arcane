@@ -1,15 +1,13 @@
 <script lang="ts">
+	import { ResponsiveDialog } from '@getarcaneapp/ui/responsive-dialog';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { untrack } from 'svelte';
 
-	import GitopsDialogFooter from '#lib/components/dialogs/gitops-dialog-footer.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { ResponsiveDialog } from '#lib/components/ui/responsive-dialog/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import SheetFooterActions from '#lib/components/sheets/sheet-footer-actions.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { mergedSettingsQuery } from '#lib/query/settings.js';
-	import type { GitOpsSync, GitOpsSyncMode } from '#lib/types/gitops.js';
-	import type { GitOpsSyncCreate, GitOpsSyncUpdate } from '#lib/types/ui/gitops.js';
+	import type { GitOpsSync, GitOpsSyncBody } from '#lib/types/api.js';
 
 	import GitOpsSyncForm from './gitops-sync-form.svelte';
 
@@ -18,9 +16,9 @@
 		syncToEdit: GitOpsSync | null;
 		environmentId: string;
 		targetType?: string;
-		mode?: GitOpsSyncMode;
+		mode?: NonNullable<GitOpsSync['mode']>;
 		projectId?: string;
-		onSubmit: (detail: { sync: GitOpsSyncCreate | GitOpsSyncUpdate; isEditMode: boolean }) => void;
+		onSubmit: (detail: { sync: GitOpsSyncBody; isEditMode: boolean }) => void;
 		isLoading: boolean;
 	};
 
@@ -36,8 +34,12 @@
 	}: GitOpsSyncDialogProps = $props();
 
 	const isEditMode = $derived(!!syncToEdit);
-	let selectedMode = $state<GitOpsSyncMode>(untrack(() => syncToEdit?.mode ?? mode ?? 'deploy'));
+	let selectedMode = $state<NonNullable<GitOpsSync['mode']>>(untrack(() => syncToEdit?.mode ?? mode ?? 'deploy'));
 	const isBackupMode = $derived(selectedMode === 'backup');
+	const submitLabel = $derived.by(() => {
+		if (isEditMode) return isBackupMode ? m.common_save() : m.common_save_changes();
+		return isBackupMode ? m.save_and_back_up() : m.common_add_button({ resource: m.resource_sync_cap() });
+	});
 
 	const settingsQuery = createQuery(() => {
 		const requestEnvironmentId = environmentId;
@@ -74,23 +76,6 @@
 	{/if}
 
 	{#snippet footer()}
-		<GitopsDialogFooter cancelLabel={m.common_cancel()} {isLoading} onCancel={() => (open = false)}>
-			{#snippet primary()}
-				<Button type="submit" form="sync-form" class="flex-1" disabled={isLoading}>
-					{#if isLoading}
-						<Spinner class="mr-2 size-4" />
-					{/if}
-					{#if isEditMode && isBackupMode}
-						{m.common_save()}
-					{:else if isEditMode}
-						{m.common_save_changes()}
-					{:else if isBackupMode}
-						{m.save_and_back_up()}
-					{:else}
-						{m.common_add_button({ resource: m.resource_sync_cap() })}
-					{/if}
-				</Button>
-			{/snippet}
-		</GitopsDialogFooter>
+		<SheetFooterActions bind:open editing={isEditMode} submitForm="sync-form" {submitLabel} loading={isLoading} />
 	{/snippet}
 </ResponsiveDialog>

@@ -1,13 +1,13 @@
 <script lang="ts">
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Input } from '@getarcaneapp/ui/input';
+	import { Label } from '@getarcaneapp/ui/label';
 	import { toast } from 'svelte-sonner';
 
 	import EnvironmentDestinationSelect from '#lib/components/form/environment-destination-select.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { pluginService } from '#lib/services/plugin-service.js';
-	import type { PluginEnvironment } from '#lib/types/plugin.js';
+	import type { PluginEnvironment } from '#lib/types/ui/plugin.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { destinationEnvironmentId } from '#lib/utils/environments.js';
@@ -87,13 +87,22 @@
 			/>
 		</div>
 	{/each}
-	<Button type="submit" aria-busy={busy} disabled={busy || !canExecute}>{busy ? m.common_loading() : form.submit}</Button>
+	<ArcaneButton
+		action="confirm"
+		type="submit"
+		customLabel={form.submit}
+		aria-busy={busy}
+		disabled={!canExecute}
+		loading={busy}
+	/>
 	{#if output && form.results}
 		<dl aria-live="polite" class="grid gap-4 border-t pt-4 sm:grid-cols-2">
 			{#each Object.entries(form.results) as [key, label] (key)}
 				<div class="min-w-0">
 					<dt class="text-sm text-muted-foreground">{label}</dt>
-					<dd class="text-xl font-semibold break-words tabular-nums">{String(output[key] ?? m.common_unavailable())}</dd>
+					<dd class="text-xl font-semibold break-words tabular-nums">
+						{String(output[key] ?? m.common_unavailable())}
+					</dd>
 				</div>
 			{/each}
 		</dl>

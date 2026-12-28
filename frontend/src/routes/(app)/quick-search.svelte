@@ -1,11 +1,11 @@
 <script lang="ts">
+	import * as Command from '@getarcaneapp/ui/command';
 	import { createQuery } from '@tanstack/svelte-query';
 
-	import * as Command from '#lib/components/ui/command/index.js';
 	import {
 		getAvailableMobileNavItems,
 		getNavigationTitleForPath,
-		navigationItems,
+		getNavigationItems,
 		type NavigationItem
 	} from '#lib/config/navigation-config.js';
 	import { SettingsIcon } from '#lib/icons/index.js';
@@ -15,9 +15,7 @@
 	import settingsStore from '#lib/stores/config-store.svelte.js';
 	import { environmentStore } from '#lib/stores/environment.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
-	import type { PodmanStatus } from '#lib/types/podman.js';
-	import type { PermissionsManifest } from '#lib/types/role.js';
-	import type { User } from '#lib/types/user.js';
+	import type { PermissionsManifest, PodmanStatus, User } from '#lib/types/api.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { canReachAccessSurfaceUrl } from '#lib/utils/auth.js';
 	import { environmentName } from '#lib/utils/environments.js';
@@ -58,7 +56,12 @@
 	}
 
 	const pages = $derived(
-		getAvailableMobileNavItems({ swarmEnabled, podmanStatuses, user: user ?? null, accessManifest: permissionsManifest })
+		getAvailableMobileNavItems({
+			swarmEnabled,
+			podmanStatuses,
+			user: user ?? null,
+			accessManifest: permissionsManifest
+		})
 	);
 
 	const categoriesQuery = createQuery(() => ({ ...settingsCategoriesQuery(), enabled: open }));
@@ -66,7 +69,8 @@
 		(categoriesQuery.data ?? [])
 			.filter(
 				(category) =>
-					!permissionsManifest?.accessSurfaces?.length || canReachAccessSurfaceUrl(permissionsManifest, category.url, user)
+					!permissionsManifest?.accessSurfaces?.length ||
+					canReachAccessSurfaceUrl(permissionsManifest, category.url, user)
 			)
 			.flatMap((category) => category.settings.map((setting) => ({ category, setting })))
 	);
@@ -99,8 +103,8 @@
 	const searchError = $derived(resourcesQuery.error ?? categoriesQuery.error);
 
 	function sectionLabel(item: NavigationItem): string | undefined {
-		if (navigationItems.swarmItems.includes(item)) return m.swarm();
-		if (navigationItems.podmanItems.includes(item)) return m.podman();
+		if (getNavigationItems().swarmItems.includes(item)) return m.swarm();
+		if (getNavigationItems().podmanItems.includes(item)) return m.podman();
 		return undefined;
 	}
 

@@ -1,13 +1,13 @@
 <script lang="ts">
+	import { Label } from '@getarcaneapp/ui/label';
+	import * as RadioGroup from '@getarcaneapp/ui/radio-group';
+	import { cn } from '@getarcaneapp/ui/utils';
 	import { mode } from 'mode-watcher';
 
-	import { Label } from '#lib/components/ui/label/index.js';
-	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import { AddIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
-	import type { ApplicationTheme, CustomTheme } from '#lib/types/user.js';
-	import { cn } from '#lib/utils.js';
+	import type { CustomTheme } from '#lib/types/api.js';
 	import {
 		type ApplicationThemeOption,
 		applyApplicationTheme,
@@ -27,14 +27,14 @@
 		onSelect,
 		'aria-describedby': ariaDescribedby
 	}: {
-		selectedTheme: ApplicationTheme;
+		selectedTheme: string;
 		accentColor?: string;
 		disabled?: boolean;
-		onSelect?: (theme: ApplicationTheme) => void;
+		onSelect?: (theme: string) => void;
 		'aria-describedby'?: string;
 	} = $props();
 
-	const themeCopy: Partial<Record<ApplicationTheme, { label: string; description: string }>> = {
+	const themeCopy: Partial<Record<string, { label: string; description: string }>> = {
 		default: {
 			label: m.application_theme_default(),
 			description: m.application_theme_default_description()
@@ -145,7 +145,11 @@
 					>
 						<div
 							class="flex h-11 gap-1 rounded-md border border-(color:--preview-border) bg-(--preview-bg) p-1.5"
-							style={`--preview-bg: ${preview.background}; --preview-border: ${preview.border}; --preview-sidebar: ${preview.sidebar}; --preview-fg: ${preview.foreground}; --preview-card: ${preview.card};`}
+							style:--preview-bg={preview.background}
+							style:--preview-border={preview.border}
+							style:--preview-sidebar={preview.sidebar}
+							style:--preview-fg={preview.foreground}
+							style:--preview-card={preview.card}
 						>
 							<div class="w-1.5 rounded-xs bg-(--preview-sidebar)"></div>
 							<div class="flex min-w-0 flex-1 flex-col gap-1">
@@ -159,7 +163,7 @@
 						<div class="flex items-center gap-1.5 px-0.5 text-xs font-medium">
 							<span
 								class="size-1.5 shrink-0 rounded-full bg-(--preview-accent)"
-								style={`--preview-accent: ${customAccent ?? preview.primary}`}
+								style:--preview-accent={customAccent ?? preview.primary}
 							></span>
 							<span class="truncate">{themeLabel(theme)}</span>
 						</div>

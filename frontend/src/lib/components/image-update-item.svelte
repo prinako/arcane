@@ -1,12 +1,12 @@
 <script lang="ts">
+	import { CopyButton } from '@getarcaneapp/ui/copy-button';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
 	import { createMutation } from '@tanstack/svelte-query';
 	import { mergeProps } from 'bits-ui';
 	import type { Component } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	import ImageReleaseNotesDialog from '#lib/components/dialogs/image-release-notes-dialog.svelte';
-	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import UncheckedRingIcon from '#lib/components/unchecked-ring-icon.svelte';
 	import UpdateStatusBanner from '#lib/components/update-status-banner.svelte';
 	import UpdateStatusPopover from '#lib/components/update-status-popover.svelte';
@@ -26,11 +26,16 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { imageService } from '#lib/services/image-service.js';
-	import type { ImageUpdateResponse } from '#lib/types/imageupdate.js';
+	import type { ImageUpdateResponse } from '#lib/types/api.js';
 	import { activityToastOptions, extractActivityId } from '#lib/utils/activity-toast.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
-	import { formatDateTimeShort, formatRelativeTime, instantEpochMilliseconds, nowInstantString } from '#lib/utils/formatting.js';
+	import {
+		formatDateTimeShort,
+		formatRelativeTime,
+		instantEpochMilliseconds,
+		nowInstantString
+	} from '#lib/utils/formatting.js';
 
 	interface Props {
 		updateInfo?: ImageUpdateResponse;
@@ -124,7 +129,9 @@
 
 	const checkMatches = $derived(updateCheckMutation.variables === checkKey);
 	const errorFromCheck = $derived(
-		checkMatches && updateCheckMutation.error ? errorUpdateInfo(extractApiErrorMessage(updateCheckMutation.error)) : undefined
+		checkMatches && updateCheckMutation.error
+			? errorUpdateInfo(extractApiErrorMessage(updateCheckMutation.error))
+			: undefined
 	);
 
 	const resolvedUpdateInfo = $derived.by((): ImageUpdateResponse | undefined => {
@@ -148,7 +155,7 @@
 	const isChecking = $derived(updateCheckMutation.isPending);
 	let isOpen = $state(false);
 	let releaseNotesOpen = $state(false);
-	let releaseNotesTarget = $state<{ imageRef: string; version?: string; digest?: string } | null>(null);
+	let releaseNotesTarget = $state.raw<{ imageRef: string; version?: string; digest?: string } | null>(null);
 	const isLocalImage = $derived(
 		effectiveUpdateInfo?.updateType !== 'source' && (!!isLocal || effectiveUpdateInfo?.updateType === 'local')
 	);
@@ -240,7 +247,14 @@
 	}
 </script>
 
-{#snippet diffRow(Icon: Component, label: string, version: string, digest: string, created: string, accentClass: string)}
+{#snippet diffRow(
+	Icon: Component,
+	label: string,
+	version: string,
+	digest: string,
+	created: string,
+	accentClass: string
+)}
 	<div class={['rounded-lg px-2.5 py-2', accentClass && 'bg-sidebar-accent']}>
 		<div class="flex items-center justify-between gap-2">
 			<div class="flex items-center gap-2 text-xs font-medium">
@@ -529,7 +543,9 @@
 					{@render updateState(
 						CircleArrowUpIcon,
 						m.image_update_version_title(),
-						latestVersion ? m.image_update_tag_description_new({ version: latestVersion }) : m.image_update_version_desc(),
+						latestVersion
+							? m.image_update_tag_description_new({ version: latestVersion })
+							: m.image_update_version_desc(),
 						'text-warning',
 						'bg-warning/15 text-warning'
 					)}
@@ -573,7 +589,10 @@
 				</button>
 			{:else}
 				<span {...props} class={statusTriggerClass} data-testid="image-update-trigger">
-					<div class="flex size-4 shrink-0 items-center justify-center text-muted-foreground opacity-30" aria-hidden="true">
+					<div
+						class="flex size-4 shrink-0 items-center justify-center text-muted-foreground opacity-30"
+						aria-hidden="true"
+					>
 						<UncheckedRingIcon />
 					</div>
 					{@render statusText()}

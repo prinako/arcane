@@ -1,16 +1,16 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
+	import { cn } from '@getarcaneapp/ui/utils';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
 	import MetricRing from '#lib/components/metric-ring.svelte';
 	import StatCard from '#lib/components/stat-card.svelte';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import { EmptyState } from '#lib/components/states/index.js';
 	import {
 		ClockIcon,
 		FileTextIcon,
@@ -29,8 +29,7 @@
 	import { gitOpsBackupHistoryQuery, gitOpsProjectBackupQuery } from '#lib/query/gitops.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { gitOpsSyncService } from '#lib/services/gitops-sync-service.js';
-	import type { GitOpsBackupHistoryEntry, GitOpsBackupState } from '#lib/types/gitops.js';
-	import { cn } from '#lib/utils.js';
+	import type { GitOpsBackupHistoryEntry, GitOpsSync } from '#lib/types/api.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { confirmAndRun } from '#lib/utils/bulk-actions.js';
@@ -98,7 +97,7 @@
 	const canEdit = $derived(canBackup && hasPermission('gitops:update', environmentId));
 	const canDisconnect = $derived(canBackup && hasPermission('gitops:delete', environmentId));
 	const canResolve = $derived(canBackup && (!isBidirectional || hasPermission('gitops:sync', environmentId)));
-	const backupState = $derived<GitOpsBackupState>(sync?.backupState ?? 'never');
+	const backupState = $derived<NonNullable<GitOpsSync['backupState']>>(sync?.backupState ?? 'never');
 	const needsAttention = $derived(backupState === 'needs_attention');
 	const showError = $derived(!!sync?.lastSyncError && (backupState === 'failed' || needsAttention));
 	const createHref = $derived(
@@ -168,6 +167,7 @@
 			message: isBidirectional ? m.disconnect_git_sync_message() : m.disconnect_backup_message(),
 			confirmLabel: m.common_disconnect(),
 			destructive: true,
+			button: 'confirm',
 			setLoading: (value) => (disconnecting = value),
 			run: () => gitOpsSyncService.deleteSync(environmentId, syncId),
 			failureMessage: isBidirectional ? m.disconnect_git_sync_failed() : m.disconnect_backup_failed(),
@@ -181,35 +181,28 @@
 </script>
 
 {#if !sync}
-	<div class="rounded-xl border border-dashed border-border/70">
-		<Empty.Root>
-			<Empty.Header>
-				<Empty.Media variant="icon">
-					<GitBranchIcon />
-				</Empty.Media>
-				<Empty.Title>{canCreateBidirectional ? m.not_synced_with_git() : m.not_backed_up_to_git()}</Empty.Title>
-				<Empty.Description>
-					{canCreateBidirectional ? m.git_sync_project_description() : m.back_up_to_git_description()}
-				</Empty.Description>
-			</Empty.Header>
-			{#if canCreate}
-				<Empty.Content>
-					<ArcaneButton
-						action="base"
-						tone="outline-primary"
-						href={createHref}
-						icon={canCreateBidirectional ? RefreshIcon : UploadIcon}
-						customLabel={canCreateBidirectional ? m.git_sync_add_title() : m.back_up_to_git()}
-					/>
-				</Empty.Content>
-			{/if}
-		</Empty.Root>
-	</div>
+	{#snippet createAction()}
+		<ArcaneButton
+			action="base"
+			tone="outline-primary"
+			href={createHref}
+			icon={canCreateBidirectional ? RefreshIcon : UploadIcon}
+			customLabel={canCreateBidirectional ? m.git_sync_add_title() : m.back_up_to_git()}
+		/>
+	{/snippet}
+	<EmptyState
+		icon={GitBranchIcon}
+		title={canCreateBidirectional ? m.not_synced_with_git() : m.not_backed_up_to_git()}
+		description={canCreateBidirectional ? m.git_sync_project_description() : m.back_up_to_git_description()}
+		children={canCreate ? createAction : undefined}
+	/>
 {:else}
 	{const StateIcon = $derived(stateVisual.icon)}
 	<div class="space-y-4">
 		<div class="flex flex-wrap items-center gap-4 rounded-xl border border-border/70 bg-card/10 p-4">
-			<div class={cn('flex size-12 shrink-0 items-center justify-center rounded-full ring-1 ring-inset', stateVisual.bg)}>
+			<div
+				class={cn('flex size-12 shrink-0 items-center justify-center rounded-full ring-1 ring-inset', stateVisual.bg)}
+			>
 				<StateIcon class={cn('size-6', stateVisual.color)} />
 			</div>
 			<div class="min-w-0 flex-1 space-y-1">
@@ -244,8 +237,7 @@
 
 						{#if canEdit}
 							<DropdownMenu.Item
-								onclick={() =>
-									goto(resolve(`/(app)/gitops?action=edit&syncId=${sync.id}&env=${encodeURIComponent(environmentId)}`))}
+								href={resolve(`/(app)/gitops?action=edit&syncId=${sync.id}&env=${encodeURIComponent(environmentId)}`)}
 							>
 								<SettingsIcon class="size-4" />
 								{m.settings()}
@@ -277,7 +269,9 @@
 		{/if}
 
 		{#if showError}
-			<p class="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm break-words text-destructive">
+			<p
+				class="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm break-words text-destructive"
+			>
 				{sync.lastSyncError}
 			</p>
 		{/if}
@@ -288,7 +282,7 @@
 					<p class="text-sm font-medium tracking-wide text-muted-foreground">
 						{isBidirectional ? m.files_in_last_sync() : m.files_in_last_backup()}
 					</p>
-					<h3 class="text-2xl font-semibold tracking-tight tabular-nums">{snapshotFiles}</h3>
+					<h3 class="text-2xl font-semibold tabular-nums">{snapshotFiles}</h3>
 					{#if fileLimit > 0}
 						<p class="text-xs text-muted-foreground">{m.file_limit({ limit: fileLimit })}</p>
 					{/if}
@@ -330,7 +324,12 @@
 						{isBidirectional ? m.recent_syncs() : m.recent_backups()}
 					</h3>
 					{#if recentEntries.length > 0}
-						<ArcaneButton action="base" tone="ghost" customLabel={m.common_view_all()} onclick={() => (historyOpen = true)} />
+						<ArcaneButton
+							action="base"
+							tone="ghost"
+							customLabel={m.common_view_all()}
+							onclick={() => (historyOpen = true)}
+						/>
 					{/if}
 				</div>
 				{#if history.isPending}

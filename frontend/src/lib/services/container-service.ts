@@ -1,17 +1,18 @@
-import type { Activity } from '#lib/types/activity.js';
-import type { MessageResponse } from '#lib/types/base.js';
 import type {
-	ContainerPaginatedResponse,
-	ContainerStatusCounts,
-	ContainerCreated,
-	ContainerDetails,
+	Activity,
+	Container,
 	ContainerCommitRequest,
 	ContainerCommitResult,
-	ContainerEditConfig,
+	ContainerCreated,
+	ContainerDetails,
 	ContainerEdit,
-	ContainerProcesses
-} from '#lib/types/container.js';
-import type { ContainerCreate, ContainerListRequestOptions } from '#lib/types/ui/container.js';
+	ContainerEditConfig,
+	ContainerPaginatedResponse,
+	ContainerProcesses,
+	ContainerStatusCounts,
+	MessageResponse
+} from '#lib/types/api.js';
+import type { ContainerListRequestOptions } from '#lib/types/ui/container.js';
 import { transformPaginationParams } from '#lib/utils/tables.js';
 
 import BaseAPIService, { type APIRequestConfig } from './api-service';
@@ -26,12 +27,21 @@ class ContainerService extends BaseAPIService {
 		if (options?.groupByProject) {
 			params['groupBy'] = 'project';
 		}
-		const res = await this.api.get<ContainerPaginatedResponse>(`/agents/${environmentId}/containers`, { ...config, params });
+		const res = await this.api.get<ContainerPaginatedResponse>(`/agents/${environmentId}/containers`, {
+			...config,
+			params
+		});
 		return res.data;
 	}
 
-	async getContainerStatusCountsForEnvironment(environmentId: string, config?: APIRequestConfig): Promise<ContainerStatusCounts> {
-		const res = await this.api.get<{ data: ContainerStatusCounts }>(`/agents/${environmentId}/containers/counts`, config);
+	async getContainerStatusCountsForEnvironment(
+		environmentId: string,
+		config?: APIRequestConfig
+	): Promise<ContainerStatusCounts> {
+		const res = await this.api.get<{ data: ContainerStatusCounts }>(
+			`/agents/${environmentId}/containers/counts`,
+			config
+		);
 		return res.data.data;
 	}
 
@@ -58,7 +68,9 @@ class ContainerService extends BaseAPIService {
 		signal: AbortSignal | undefined,
 		environmentId: string
 	): Promise<ContainerProcesses> {
-		return this.handleResponse(this.api.get(`/agents/${environmentId}/containers/${containerId}/processes`, { signal }));
+		return this.handleResponse(
+			this.api.get(`/agents/${environmentId}/containers/${containerId}/processes`, { signal })
+		);
 	}
 
 	async startContainer(containerId: string, environmentId: string): Promise<MessageResponse> {
@@ -67,7 +79,7 @@ class ContainerService extends BaseAPIService {
 		);
 	}
 
-	async createContainer(options: ContainerCreate, environmentId: string): Promise<ContainerCreated> {
+	async createContainer(options: Container, environmentId: string): Promise<ContainerCreated> {
 		return this.handleResponse(this.api.post(`/agents/${environmentId}/containers`, options));
 	}
 
@@ -83,10 +95,16 @@ class ContainerService extends BaseAPIService {
 		);
 	}
 
-	async killContainer(containerId: string, signal: string | undefined, environmentId: string): Promise<MessageResponse> {
+	async killContainer(
+		containerId: string,
+		signal: string | undefined,
+		environmentId: string
+	): Promise<MessageResponse> {
 		const params: Record<string, string> = { action: 'kill' };
 		if (signal) params['signal'] = signal;
-		return this.handleResponse(this.api.post(`/agents/${environmentId}/containers/${containerId}`, undefined, { params }));
+		return this.handleResponse(
+			this.api.post(`/agents/${environmentId}/containers/${containerId}`, undefined, { params })
+		);
 	}
 
 	async pauseContainer(containerId: string, environmentId: string): Promise<MessageResponse> {
@@ -149,7 +167,9 @@ class ContainerService extends BaseAPIService {
 		enabled: boolean,
 		environmentId: string
 	): Promise<{ success: boolean; data: { message: string } }> {
-		return this.handleResponse(this.api.put(`/agents/${environmentId}/containers/${containerId}/autoupdate`, { enabled }));
+		return this.handleResponse(
+			this.api.put(`/agents/${environmentId}/containers/${containerId}/autoupdate`, { enabled })
+		);
 	}
 
 	async downloadContainerLogs(containerId: string, environmentId: string): Promise<void> {

@@ -205,7 +205,7 @@ var (
 	ErrWebhookInvalidAction      = common.Classify(common.ErrValidation, errors.New("invalid action type for target type"))
 	ErrWebhookMissingName        = common.Classify(common.ErrValidation, errors.New("webhook name is required"))
 	ErrWebhookMissingTarget      = common.Classify(common.ErrValidation, errors.New("target ID is required for container, project, gitops, and provider webhook types"))
-	ErrWebhookProviderLocal      = common.Classify(common.ErrValidation, errors.New("provider webhooks run on the manager; create them on the local environment"))
+	ErrWebhookProviderLocal      = common.Classify(common.ErrValidation, errors.New("provider webhooks run on the manager; create them on the local agent"))
 	ErrWebhookForbidden          = common.Classify(common.ErrForbidden, errors.New("you do not have permission to run this webhook action"))
 	remoteWebhookTargetListPaths = map[string]string{
 		WebhookTargetTypeProject: "/api/agents/" + types.LocalDockerEnvironmentID + "/projects/references",
@@ -557,24 +557,17 @@ func (s *WebhookService) webhookTargetNames(ctx context.Context, environmentID s
 func (s *WebhookService) resolveWebhookTargetName(ctx context.Context, wh *Webhook) string {
 	switch wh.TargetType {
 	case WebhookTargetTypeContainer:
+		if strings.TrimSpace(wh.TargetRef) != "" {
+			return wh.TargetRef
+		}
 		// Remote containers cannot be resolved against the local Docker daemon.
 		if wh.EnvironmentID != "" && wh.EnvironmentID != types.LocalDockerEnvironmentID {
-			if strings.TrimSpace(wh.TargetRef) != "" {
-				return wh.TargetRef
-			}
 			return wh.TargetID
-		}
-		if strings.TrimSpace(wh.TargetRef) != "" {
-			name, err := s.containerService.GetContainerNameByReference(ctx, wh.TargetRef)
-			if err == nil {
-				return name
-			}
-			return wh.TargetRef
 		}
 		name, err := s.containerService.GetContainerNameByReference(ctx, wh.TargetID)
 		return kit.Ternary(err != nil, "", name)
 	case WebhookTargetTypeUpdater:
-		return "Environment updater"
+		return "Agent updater"
 	case WebhookTargetTypeProvider:
 		item, _ := s.variableService.GetProvider(ctx, wh.TargetID)
 		return item.Name

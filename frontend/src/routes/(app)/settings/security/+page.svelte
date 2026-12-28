@@ -1,11 +1,12 @@
 <script lang="ts">
+	import * as Tabs from '@getarcaneapp/ui/tabs';
+
 	import EnvironmentSettingsPage from '#lib/components/settings/environment/environment-settings-page.svelte';
 	import ImagePatchSettings from '#lib/components/settings/image-patch-settings.svelte';
 	import LifecycleSecuritySettings from '#lib/components/settings/lifecycle-security-settings.svelte';
 	import TrivySecuritySettings from '#lib/components/settings/trivy-security-settings.svelte';
 	import VulnerabilityUpdateGateSettings from '#lib/components/settings/vulnerability-update-gate-settings.svelte';
 	import { TabBar, type TabItem } from '#lib/components/tab-bar/index.js';
-	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { CodeIcon, SearchIcon, ShieldCheckIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { featureStore } from '#lib/stores/features.store.svelte.js';
@@ -72,7 +73,8 @@
 >
 	{#snippet content({ formInputs, mixed, settings }, scope)}
 		{const trivyEnvironmentId = $derived(
-			scope.entries.find(({ environment }) => featureStore.isEnabled('vulnerabilityManagement', environment.id))?.environment.id
+			scope.entries.find(({ environment }) => featureStore.isEnabled('vulnerabilityManagement', environment.id))
+				?.environment.id
 		)}
 		{const activeTab = $derived(!trivyEnvironmentId && securitySubTab === 'trivy' ? 'patching' : securitySubTab)}
 		<Tabs.Root value={activeTab} class="w-full">
@@ -101,9 +103,9 @@
 				<ImagePatchSettings
 					{formInputs}
 					{mixed}
-					scheduleEnvironmentId={trivyEnvironmentId && hasPermission('jobs:read', trivyEnvironmentId)
-						? trivyEnvironmentId
-						: undefined}
+					scheduleEnvironmentId={
+						trivyEnvironmentId && hasPermission('jobs:read', trivyEnvironmentId) ? trivyEnvironmentId : undefined
+					}
 				/>
 			</Tabs.Content>
 			<Tabs.Content value="lifecycle">

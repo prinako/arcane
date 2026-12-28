@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Badge } from '@getarcaneapp/ui/badge';
+
 	import ArcaneTable from '#lib/components/arcane-table/arcane-table.svelte';
 	import ActionMenuItem from '#lib/components/arcane-table/cells/action-menu-item.svelte';
 	import EnabledStatusCell from '#lib/components/arcane-table/cells/enabled-status-cell.svelte';
@@ -9,13 +11,12 @@
 	import type { ColumnSpec, MobileFieldVisibility } from '#lib/components/arcane-table/index.js';
 	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
 	import IfPermitted from '#lib/components/if-permitted.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { EmptyState } from '#lib/components/states/index.js';
 	import { ApiKeyIcon, ClockIcon, EditIcon, GlobeIcon, RefreshIcon, VariableIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { Environment } from '#lib/types/environment.js';
-	import type { Provider } from '#lib/types/provider.js';
-	import { GLOBAL_SCOPE } from '#lib/types/role.js';
+	import type { Environment, Provider } from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
+	import { GLOBAL_SCOPE } from '#lib/types/ui/role.js';
 	import { hasAnyPermission } from '#lib/utils/auth.js';
 	import { formatDateTime } from '#lib/utils/formatting.js';
 
@@ -39,11 +40,14 @@
 		onDelete: (provider: Provider) => void;
 	} = $props();
 
-	let requestOptions = $state<SearchPaginationSortRequest>({ pagination: { page: 1, limit: 20 } });
-	let mobileFieldVisibility = $state<MobileFieldVisibility>({});
+	let requestOptions = $state.raw<SearchPaginationSortRequest>({ pagination: { page: 1, limit: 20 } });
+	let mobileFieldVisibility = $state.raw<MobileFieldVisibility>({});
 
 	const canMutateProviders = $derived(
-		hasAnyPermission(['variables:providers:update', 'variables:providers:refresh', 'variables:providers:delete'], GLOBAL_SCOPE)
+		hasAnyPermission(
+			['variables:providers:update', 'variables:providers:refresh', 'variables:providers:delete'],
+			GLOBAL_SCOPE
+		)
 	);
 
 	const envNameById = $derived(environmentNameMap(environments));
@@ -93,11 +97,7 @@
 </script>
 
 {#if providers.length === 0}
-	<div class="flex flex-col items-center justify-center py-12 text-sm text-muted-foreground">
-		<ApiKeyIcon class="mb-3 size-10 opacity-40" />
-		<p class="font-medium">{m.no_providers()}</p>
-		<p class="mt-1">{m.no_providers_description()}</p>
-	</div>
+	<EmptyState icon={ApiKeyIcon} title={m.no_providers()} description={m.no_providers_description()} />
 {:else}
 	<ArcaneTable
 		persistKey="arcane-providers-table"

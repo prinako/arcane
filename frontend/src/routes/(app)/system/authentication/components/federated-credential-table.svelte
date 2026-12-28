@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
@@ -6,16 +8,14 @@
 	import type { ColumnSpec, MobileFieldVisibility, BulkAction } from '#lib/components/arcane-table/index.js';
 	import { UniversalMobileCard } from '#lib/components/arcane-table/index.js';
 	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { EmptyState } from '#lib/components/states/index.js';
 	import { LockIcon, TrashIcon, EditIcon } from '#lib/icons/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { federatedCredentialService } from '#lib/services/federated-credential-service.js';
-	import type { Paginated } from '#lib/types/base.js';
-	import type { FederatedCredential } from '#lib/types/federated.js';
-	import { GLOBAL_SCOPE } from '#lib/types/role.js';
+	import type { FederatedCredential, PaginatedFederatedCredential } from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
+	import { GLOBAL_SCOPE } from '#lib/types/ui/role.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { bulkConfirmAndRun, confirmAndRun } from '#lib/utils/bulk-actions.js';
 	import { formatOptionalDateTime, isPastDate } from '#lib/utils/formatting.js';
@@ -27,7 +27,7 @@
 		onRetry,
 		onEditFederatedCredential
 	}: {
-		federatedCredentials: Paginated<FederatedCredential>;
+		federatedCredentials: PaginatedFederatedCredential;
 		selectedIds: string[];
 		requestOptions: SearchPaginationSortRequest;
 		onRetry: () => Promise<unknown>;
@@ -109,7 +109,12 @@
 	const columns = [
 		{ accessorKey: 'name', title: m.common_name(), sortable: true, cell: NameCell },
 		{ accessorKey: 'issuerUrl', title: m.federated_credential_issuer_label(), sortable: true, cell: IssuerCell },
-		{ accessorKey: 'subjectMatch', title: m.federated_credential_subject_match_label(), sortable: true, cell: SubjectCell },
+		{
+			accessorKey: 'subjectMatch',
+			title: m.federated_credential_subject_match_label(),
+			sortable: true,
+			cell: SubjectCell
+		},
 		{ accessorKey: 'roleId', title: m.federated_credential_role_scope_column(), sortable: false, cell: RoleScopeCell },
 		{ accessorKey: 'enabled', title: m.common_status(), sortable: true, cell: StatusCell },
 		{ accessorKey: 'lastUsedAt', title: m.last_used(), sortable: true, cell: LastUsedCell }
@@ -137,7 +142,7 @@
 		];
 	});
 
-	let mobileFieldVisibility = $state<Record<string, boolean>>({});
+	let mobileFieldVisibility = $state.raw<Record<string, boolean>>({});
 </script>
 
 {#snippet NameCell({ item }: { item: FederatedCredential })}
@@ -245,4 +250,12 @@
 	{mobileFields}
 	rowActions={RowActions}
 	mobileCard={FederatedCredentialMobileCardSnippet}
-/>
+>
+	{#snippet emptyState()}
+		<EmptyState
+			icon={LockIcon}
+			title={m.no_federated_credentials_yet()}
+			description={m.create_federated_credential_for_ci()}
+		/>
+	{/snippet}
+</ArcaneTable>

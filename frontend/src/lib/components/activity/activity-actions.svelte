@@ -1,10 +1,10 @@
 <script lang="ts">
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+
 	import IfPermitted from '#lib/components/if-permitted.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { CloseIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { activityStore } from '#lib/stores/activity.store.svelte.js';
-	import type { Activity, ActivityStatus } from '#lib/types/activity.js';
+	import type { Activity } from '#lib/types/api.js';
 
 	import { confirmCancelActivity } from './activity-cancel';
 	import { isActiveActivityStatus } from './activity-groups';
@@ -16,7 +16,7 @@
 		canCancel = true
 	}: {
 		activity: Activity;
-		status: ActivityStatus;
+		status: Activity['status'];
 		/** Batches are cancelled per member, so their summary header omits cancel. */
 		canCancel?: boolean;
 	} = $props();
@@ -28,15 +28,13 @@
 	<div class="flex flex-wrap items-center gap-2 empty:hidden">
 		{#if cancelable}
 			<IfPermitted perm="activities:cancel" envId={activity.sourceEnvironmentId || activity.environmentId}>
-				<Button
-					variant="outline"
-					size="sm"
+				<ArcaneButton
+					action="cancel"
+					tone="outline"
+					customLabel={m.activity_cancel()}
 					disabled={activityStore.isCancelling(activity.id)}
 					onclick={() => confirmCancelActivity(activity.id)}
-				>
-					<CloseIcon aria-hidden="true" />
-					{m.activity_cancel()}
-				</Button>
+				/>
 			</IfPermitted>
 		{/if}
 		<ActivityJobHistoryButton {activity} />

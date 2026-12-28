@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { getLayoutMode, layoutModeStore, type LayoutMode } from '@getarcaneapp/ui/hooks/layout-mode';
+	import { Input } from '@getarcaneapp/ui/input';
+	import { Switch } from '@getarcaneapp/ui/switch';
 	import { mode } from 'mode-watcher';
 
 	import AccentColorPicker from '#lib/components/accent-color/accent-color-picker.svelte';
@@ -12,15 +15,16 @@
 	import SettingsSection from '#lib/components/settings/settings-section.svelte';
 	import ThemeModeSelector from '#lib/components/theme-mode/theme-mode-selector.svelte';
 	import TimeFormatPicker from '#lib/components/time-format-picker.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { DEFAULT_LANDING_PAGE, getLandingPageNavItems } from '#lib/config/navigation-config.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLayoutMode, layoutModeStore, type LayoutMode } from '#lib/stores/layout-mode.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
-	import type { EditorTabWidth, ProjectEditorLayout, ToastPosition } from '#lib/types/user.js';
-	import type { ApplicationTheme, IconCatalog } from '#lib/types/user.js';
-	import { applyAccentColor, applyGlassEffects, applyInterfaceAnimations, applyOledMode } from '#lib/utils/theme.svelte.js';
+	import type { UserPreferences } from '#lib/types/api.js';
+	import {
+		applyAccentColor,
+		applyGlassEffects,
+		applyInterfaceAnimations,
+		applyOledMode
+	} from '#lib/utils/theme.svelte.js';
 	import { saveUserPreferences } from '#lib/utils/user-preferences.js';
 
 	import AccountBackdropSettings from './account-backdrop-settings.svelte';
@@ -28,7 +32,7 @@
 
 	const currentUser = $derived(userStore.current);
 	const preferences = $derived(currentUser?.preferences ?? {});
-	const applicationThemeValue = $derived<ApplicationTheme>(preferences.applicationTheme ?? 'default');
+	const applicationThemeValue = $derived<string>(preferences.applicationTheme ?? 'default');
 	const accentColorValue = $derived(
 		preferences.accentColor && preferences.accentColor !== 'default' ? preferences.accentColor : 'theme'
 	);
@@ -38,7 +42,7 @@
 	const animationsEnabled = $derived(preferences.animationsEnabled ?? true);
 	const keyboardShortcutsEnabled = $derived(preferences.keyboardShortcutsEnabled ?? true);
 	const mobileNavigationShowLabels = $derived(preferences.mobileNavigationShowLabels ?? true);
-	const projectEditorLayoutValue = $derived<ProjectEditorLayout>(
+	const projectEditorLayoutValue = $derived<NonNullable<UserPreferences['defaultProjectEditorLayout']>>(
 		preferences.defaultProjectEditorLayout === 'classic' ? 'classic' : 'tree'
 	);
 	const isDarkMode = $derived(mode.current === 'dark');
@@ -52,7 +56,9 @@
 			description: m.icon_catalog_dashboard_icons_description()
 		}
 	]);
-	const editorTabWidthOptions = $derived([2, 4, 8].map((count) => ({ value: String(count), label: m.spaces_count({ count }) })));
+	const editorTabWidthOptions = $derived(
+		[2, 4, 8].map((count) => ({ value: String(count), label: m.spaces_count({ count }) }))
+	);
 	const projectEditorLayoutOptions = $derived([
 		{ value: 'classic', label: m.classic(), description: m.project_editor_layout_classic_description() },
 		{ value: 'tree', label: m.tree(), description: m.project_editor_layout_tree_description() }
@@ -65,7 +71,9 @@
 		{ value: 'mobile', label: m.layout_mode_mobile(), description: m.layout_mode_mobile_description() },
 		{ value: 'desktop', label: m.layout_mode_desktop(), description: m.layout_mode_desktop_description() }
 	]);
-	const toastPositionValue = $derived<ToastPosition>(preferences.toastPosition ?? 'auto');
+	const toastPositionValue = $derived<NonNullable<UserPreferences['toastPosition']>>(
+		preferences.toastPosition ?? 'auto'
+	);
 	const toastPositionOptions = $derived([
 		{ value: 'auto', label: m.automatic(), description: m.toast_position_auto_description() },
 		{ value: 'top-left', label: m.toast_position_top_left() },
@@ -74,6 +82,12 @@
 		{ value: 'bottom-left', label: m.toast_position_bottom_left() },
 		{ value: 'bottom-center', label: m.toast_position_bottom_center() },
 		{ value: 'bottom-right', label: m.toast_position_bottom_right() }
+	]);
+	const rowActionsStyleOptions = $derived([
+		{ value: 'floating', label: m.row_actions_style_floating() },
+		{ value: 'compact', label: m.row_actions_style_compact() },
+		{ value: 'plain', label: m.row_actions_style_plain() },
+		{ value: 'edge', label: m.row_actions_style_edge() }
 	]);
 	const presetShells = ['auto', '/bin/sh', '/bin/bash', '/bin/ash', '/bin/zsh'];
 	const defaultShellOptions = $derived([
@@ -172,7 +186,9 @@
 						triggerSize="sm"
 						value={iconCatalogValue}
 						options={iconCatalogOptions}
-						onValueChange={(value) => void saveUserPreferences({ iconCatalog: value as IconCatalog })}
+						onValueChange={(value) =>
+							void saveUserPreferences({ iconCatalog: value as NonNullable<UserPreferences['iconCatalog']> })
+						}
 						aria-describedby={describedBy}
 					/>
 				</div>
@@ -303,7 +319,27 @@
 						triggerSize="sm"
 						value={toastPositionValue}
 						options={toastPositionOptions}
-						onValueChange={(value) => void saveUserPreferences({ toastPosition: value as ToastPosition })}
+						onValueChange={(value) =>
+							void saveUserPreferences({ toastPosition: value as NonNullable<UserPreferences['toastPosition']> })
+						}
+						aria-describedby={describedBy}
+					/>
+				</div>
+			{/snippet}
+		</SettingsRow>
+		<SettingsRow label={m.row_actions_style()} info={m.row_actions_style_description()} layout="switch">
+			{#snippet children({ describedBy })}
+				<div class="w-52">
+					<SelectWithLabel
+						id="account-row-actions-style"
+						label={m.row_actions_style()}
+						hideLabel
+						triggerSize="sm"
+						value={preferences.rowActionsStyle ?? 'floating'}
+						options={rowActionsStyleOptions}
+						onValueChange={(value) =>
+							void saveUserPreferences({ rowActionsStyle: value as NonNullable<UserPreferences['rowActionsStyle']> })
+						}
 						aria-describedby={describedBy}
 					/>
 				</div>
@@ -347,7 +383,11 @@
 						triggerSize="sm"
 						value={projectEditorLayoutValue}
 						options={projectEditorLayoutOptions}
-						onValueChange={(value) => void saveUserPreferences({ defaultProjectEditorLayout: value as ProjectEditorLayout })}
+						onValueChange={(value) =>
+							void saveUserPreferences({
+								defaultProjectEditorLayout: value as NonNullable<UserPreferences['defaultProjectEditorLayout']>
+							})
+						}
 						aria-describedby={describedBy}
 					/>
 				</div>
@@ -363,7 +403,11 @@
 						triggerSize="sm"
 						value={String(preferences.editorTabWidth ?? 2)}
 						options={editorTabWidthOptions}
-						onValueChange={(value) => void saveUserPreferences({ editorTabWidth: Number(value) as EditorTabWidth })}
+						onValueChange={(value) =>
+							void saveUserPreferences({
+								editorTabWidth: Number(value) as NonNullable<UserPreferences['editorTabWidth']>
+							})
+						}
 						aria-describedby={describedBy}
 					/>
 				</div>

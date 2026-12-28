@@ -31,7 +31,7 @@ import (
 type (
 	DB struct {
 		*gorm.DB
-		reader *sql.DB
+		Reader *sql.DB
 	}
 
 	MigrationOptions struct {
@@ -215,7 +215,7 @@ func Initialize(ctx context.Context, databaseURL string, options MigrationOption
 		gormDB.Statement.ConnPool = pool
 		return db, nil
 	}
-	if db.reader, err = attachSQLiteReadPool(ctx, gormDB, sqlDB, readDSN); err != nil {
+	if db.Reader, err = attachSQLiteReadPool(ctx, gormDB, sqlDB, readDSN); err != nil {
 		return nil, err
 	}
 	return db, nil
@@ -371,22 +371,6 @@ func ParseSQLiteConnectionString(connString string) (string, error) {
 	}).String(), nil
 }
 
-func (db *DB) FindEnvironmentIDByApiKey(ctx context.Context, apiKey string) (string, error) {
-	var envID string
-	err := db.WithContext(ctx).Table("environments").
-		Select("environments.id").
-		Joins("INNER JOIN api_keys ON api_keys.id = environments.api_key_id").
-		Where("api_keys.key = ?", apiKey).
-		Pluck("environments.id", &envID).Error
-	if err != nil {
-		return "", err
-	}
-	if envID == "" {
-		return "", gorm.ErrRecordNotFound
-	}
-	return envID, nil
-}
-
 func IsDuplicateKeyError(db *gorm.DB, err error) bool {
 	if errors.Is(err, gorm.ErrDuplicatedKey) {
 		return true
@@ -408,8 +392,8 @@ func (db *DB) Close() error {
 	if err != nil {
 		return err
 	}
-	if db.reader == nil {
+	if db.Reader == nil {
 		return sqlDB.Close()
 	}
-	return errors.Join(db.reader.Close(), sqlDB.Close())
+	return errors.Join(db.Reader.Close(), sqlDB.Close())
 }

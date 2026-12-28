@@ -1,15 +1,13 @@
 <script lang="ts">
+	import * as ResponsiveDialog from '@getarcaneapp/ui/responsive-dialog';
 	import { untrack } from 'svelte';
 	import { z } from 'zod/v4';
 
 	import FormInput from '#lib/components/form/form-input.svelte';
 	import RoleScopeSelects from '#lib/components/sheets/role-scope-selects.svelte';
 	import SheetFooterActions from '#lib/components/sheets/sheet-footer-actions.svelte';
-	import * as ResponsiveDialog from '#lib/components/ui/responsive-dialog/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { Environment } from '#lib/types/environment.js';
-	import type { OidcRoleMapping, Role } from '#lib/types/role.js';
-	import type { OidcRoleMappingWritable } from '#lib/types/ui/role.js';
+	import type { Environment, OidcRoleMapping, OidcRoleMappingBody, Role } from '#lib/types/api.js';
 	import { GLOBAL_ENVIRONMENT_OPTION_ID } from '#lib/utils/options.js';
 	import { createForm, preventDefault } from '#lib/utils/settings.svelte.js';
 
@@ -19,7 +17,7 @@
 		roles: Role[];
 		environments: Environment[];
 		isLoading: boolean;
-		onSubmit: (data: Required<Pick<OidcRoleMapping, OidcRoleMappingWritable>>) => void;
+		onSubmit: (data: Required<Pick<OidcRoleMapping, keyof OidcRoleMappingBody>>) => void;
 	};
 
 	let { open = $bindable(false), mappingToEdit, roles, environments, isLoading, onSubmit }: Props = $props();
@@ -27,7 +25,7 @@
 	const isEditMode = $derived(!!mappingToEdit);
 
 	const formSchema = z.object({
-		claimValue: z.string().min(1, m.oidc_mappings_claim_required()),
+		claimValue: z.string().trim().min(1, m.oidc_mappings_claim_required()),
 		roleId: z.string().min(1, m.oidc_mappings_role_required()),
 		environmentId: z.string()
 	});
@@ -40,7 +38,10 @@
 		};
 	}
 
-	const form = createForm<typeof formSchema>(formSchema, untrack(formValues));
+	const form = $derived.by(() => {
+		void open;
+		return createForm(formSchema, untrack(formValues));
+	});
 
 	function handleSubmit() {
 		const data = form.validate();
@@ -51,18 +52,10 @@
 			environmentId: data.environmentId === GLOBAL_ENVIRONMENT_OPTION_ID ? null : data.environmentId
 		});
 	}
-
-	function handleOpenChange(newOpenState: boolean) {
-		open = newOpenState;
-		if (!newOpenState) {
-			form.reset(formValues());
-		}
-	}
 </script>
 
 <ResponsiveDialog.Root
 	bind:open
-	onOpenChange={handleOpenChange}
 	variant="sheet"
 	title={isEditMode ? m.oidc_mappings_edit_title() : m.oidc_mappings_create_title()}
 	description={m.oidc_mappings_subtitle()}
@@ -92,9 +85,9 @@
 	{#snippet footer()}
 		<SheetFooterActions
 			bind:open
-			onCancel={() => handleOpenChange(false)}
 			loading={isLoading}
 			editing={isEditMode}
+			submitLabel={isEditMode ? m.common_save_changes() : undefined}
 			submitForm="oidc-mapping-form"
 		/>
 	{/snippet}

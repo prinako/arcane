@@ -1,14 +1,13 @@
 <script lang="ts">
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { ResponsiveDialog } from '#lib/components/ui/responsive-dialog/index.js';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import { ResponsiveDialog } from '@getarcaneapp/ui/responsive-dialog';
+	import { cn } from '@getarcaneapp/ui/utils';
+
 	import { CloudStorageIcon, EnvironmentsIcon, LocalFolderComputerIcon } from '#lib/icons/index.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import type { EnvironmentRef } from '#lib/stores/environment.store.svelte.js';
-	import type { BackupStorageStats } from '#lib/types/backup.js';
-	import { cn } from '#lib/utils.js';
+	import type { BackupStorageStats, EnvironmentFailure, EnvironmentRef } from '#lib/types/api.js';
 	import { backupDestinationName, backupStorageMetrics, backupStorageTotals } from '#lib/utils/backups.js';
-	import type { EnvironmentFailure } from '#lib/utils/environments.js';
 	import { bytes, formatRelativeTime } from '#lib/utils/formatting.js';
 
 	import BackupStorageBar from './backup-storage-bar.svelte';
@@ -27,7 +26,9 @@
 	const largestTotal = $derived(
 		Math.max(
 			1,
-			...environments.flatMap(({ data }) => data.repositories.map((repository) => backupStorageMetrics(repository).totalBytes))
+			...environments.flatMap(({ data }) =>
+				data.repositories.map((repository) => backupStorageMetrics(repository).totalBytes)
+			)
 		)
 	);
 </script>
@@ -42,12 +43,16 @@
 	</div>
 {/snippet}
 
-<ResponsiveDialog bind:open variant="sheet" title={m.storage_by_repository()} description={m.storage_by_repository_description()}>
+<ResponsiveDialog
+	bind:open
+	variant="sheet"
+	title={m.storage_by_repository()}
+	description={m.storage_by_repository_description()}
+>
 	<div class="space-y-5 pt-1 pb-6">
 		<div class="flex items-center gap-2">
 			<ArcaneButton
 				action="refresh"
-				size="sm"
 				loading={refreshing}
 				onclick={onRefresh}
 				data-testid="backup-storage-breakdown-refresh"
@@ -88,7 +93,10 @@
 										{repository.kind === 'system' ? m.system() : m.volumes_and_projects()}
 									</Badge>
 								</div>
-								<div class="w-(--total-share)" style:--total-share="{Math.max((metrics.totalBytes / largestTotal) * 100, 8)}%">
+								<div
+									class="w-(--total-share)"
+									style:--total-share="{Math.max((metrics.totalBytes / largestTotal) * 100, 8)}%"
+								>
 									<BackupStorageBar segments={metrics} size="slim" />
 								</div>
 								<p class="text-xs-plus tabular-nums">

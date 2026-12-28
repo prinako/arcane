@@ -6,7 +6,7 @@ type (
 		Min   *float64 `json:"min,omitempty" yaml:"min,omitempty"`
 		Key   string   `json:"key" yaml:"key"`
 		Label string   `json:"label" yaml:"label"`
-		Type  string   `json:"type" yaml:"type"`
+		Type  string   `json:"type" enum:"number,text" yaml:"type"`
 	}
 
 	Form struct {
@@ -49,3 +49,6 @@ type (
 		Operation string            `json:"operation"`
 	}
 )
+
+// APISocket streams Arcane responses. It is relative to the directory a plugin starts in.
+const APISocket = "api.sock"

@@ -1,9 +1,9 @@
 <script lang="ts">
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import * as Card from '@getarcaneapp/ui/card';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
 	import { createQuery } from '@tanstack/svelte-query';
 
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { imageHistoryQuery } from '#lib/query/images.js';
 	import { hasPermission } from '#lib/utils/auth.js';
@@ -62,7 +62,9 @@
 					<tbody>
 						{#each history as item, index (`${item.id}-${index}`)}
 							<tr class="border-b last:border-0">
-								<td class="max-w-45 py-3 pr-4 font-mono text-xs break-all">{item.id || m.images_history_missing_layer()}</td>
+								<td class="max-w-45 py-3 pr-4 font-mono text-xs break-all">
+									{item.id || m.images_history_missing_layer()}
+								</td>
 								<td class="py-3 pr-4 whitespace-nowrap">{formatCreated(item.created)}</td>
 								<td class="py-3 pr-4 whitespace-nowrap">{bytes.format(item.size)}</td>
 								<td class="max-w-80 py-3 pr-4 font-mono text-xs break-all">{item.createdBy || m.common_na()}</td>

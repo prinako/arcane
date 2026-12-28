@@ -1,6 +1,7 @@
 package user
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
@@ -14,6 +15,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -102,6 +104,7 @@ const (
 	ScimProvisioning
 
 	BackdropMaxBytes         = 10 << 20
+	pictureTimeout           = 15 * time.Second
 	InitialAdminPasswordFile = "initial-admin-password"
 )
 
@@ -117,6 +120,8 @@ var (
 	ErrLdapUserNotDisabled    = common.Classify(common.ErrForbidden, errors.New("LDAP users must be disabled before they can be deleted"))
 	ErrBackdropTooLarge       = common.Classify(common.ErrValidation, fmt.Errorf("background image must be %d MB or smaller", BackdropMaxBytes>>20))
 	ErrBackdropUnsupported    = common.Classify(common.ErrValidation, errors.New("unsupported image format: only PNG, JPEG and WebP are accepted"))
+
+	pictureMimeTypes = []string{"image/png", "image/jpeg", "image/webp"}
 )
 
 func DefaultArgon2Params() *Argon2Params {
@@ -649,46 +654,6 @@ func normalizeUsername(username string) (string, error) {
 	return username, nil
 }
 
-func (s *UserService) SetPassword(ctx context.Context, localUser *User, password string) (*User, error) {
-	if localUser == nil {
-		return nil, errors.New("user is nil")
-	}
-
-	hashedPassword, err := s.HashPassword(ctx, password)
-	if err != nil {
-		return nil, fmt.Errorf("failed to hash password: %w", err)
-	}
-
-	var updated User
-	err = s.db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		result := tx.Model(&User{}).
-			Where("id = ?", localUser.ID).
-			Select("password_hash", "requires_password_change", "updated_at").
-			Updates(&User{
-				BaseModel: database.BaseModel{
-					UpdatedAt: new(time.Now()),
-				},
-				PasswordHash: hashedPassword,
-			})
-		if result.Error != nil {
-			return fmt.Errorf("failed to update user password: %w", result.Error)
-		}
-		if result.RowsAffected == 0 {
-			return common.ErrUserNotFound
-		}
-		if reloadErr := tx.Where("id = ?", localUser.ID).First(&updated).Error; reloadErr != nil {
-			return fmt.Errorf("failed to reload user: %w", reloadErr)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	s.InvalidateUser(updated.ID)
-	*localUser = updated
-	return localUser, nil
-}
-
 func (s *UserService) SetPasswordAndRevokeSessionsExcept(ctx context.Context, localUser *User, password, exceptSessionID string, actorPerms *authz.PermissionSet) (*User, error) {
 	if localUser == nil {
 		return nil, errors.New("user is nil")
@@ -1048,15 +1013,11 @@ func (s *UserService) toUserResponseDtos(ctx context.Context, users []User) []ty
 }
 
 func (s *UserService) userGroups(ctx context.Context, ids []string) map[string][]types.UserGroupSummary {
-	db := s.db.WithContext(ctx)
-	if m := db.Migrator(); !m.HasTable("groups") || !m.HasTable("group_members") {
-		return nil
-	}
 	var rows []struct {
 		UserID string
 		types.UserGroupSummary
 	}
-	if err := db.Table("group_members AS gm").
+	if err := s.db.WithContext(ctx).Table("group_members AS gm").
 		Select("gm.user_id, g.id, g.name, gm.source").
 		Joins("INNER JOIN groups g ON g.id = gm.group_id").
 		Where("gm.user_id IN ?", ids).
@@ -1208,6 +1169,47 @@ func (s *UserService) UploadAvatar(ctx context.Context, userID string, data []by
 	return err
 }
 
+func (s *UserService) SyncAvatar(ctx context.Context, client *http.Client, userID, picture string) error {
+	maxSizeMb := s.settingsService.GetIntSetting(ctx, "avatarMaxUploadSizeMb")
+	data, decodeErr := base64.StdEncoding.DecodeString(picture)
+	if decodeErr != nil {
+		data = []byte(picture)
+	}
+	if parsed, parseErr := url.Parse(picture); parseErr == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") {
+		requestCtx, cancel := context.WithTimeout(ctx, pictureTimeout)
+		defer cancel()
+		req, err := http.NewRequestWithContext(requestCtx, http.MethodGet, picture, http.NoBody)
+		if err != nil {
+			return fmt.Errorf("failed to create profile picture request: %w", err)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			return fmt.Errorf("failed to download profile picture: %w", err)
+		}
+		defer func() {
+			_ = res.Body.Close()
+		}()
+		if res.StatusCode != http.StatusOK {
+			return fmt.Errorf("failed to download profile picture: unexpected status %d", res.StatusCode)
+		}
+		if data, err = io.ReadAll(io.LimitReader(res.Body, int64(maxSizeMb)<<20+1)); err != nil {
+			return fmt.Errorf("failed to read profile picture: %w", err)
+		}
+	}
+	if len(data) > maxSizeMb<<20 {
+		return fmt.Errorf("profile picture must not exceed %d MB", maxSizeMb)
+	}
+	mimeType := http.DetectContentType(data)
+	if !slices.Contains(pictureMimeTypes, mimeType) {
+		return fmt.Errorf("unsupported profile picture format %s", mimeType)
+	}
+	stored, storedType, readErr := s.GetAvatar(ctx, userID)
+	if readErr == nil && storedType == mimeType && bytes.Equal(stored, data) {
+		return nil
+	}
+	return s.UploadAvatar(ctx, userID, data, mimeType)
+}
+
 func (s *UserService) DeleteAvatar(ctx context.Context, userID string) error {
 	err := s.db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("user_id = ?", userID).Delete(&UserAvatar{}).Error; err != nil {
@@ -1257,7 +1259,7 @@ func (s *UserService) UploadBackdrop(ctx context.Context, userID string, r io.Re
 		return ErrBackdropTooLarge
 	}
 	mimeType := http.DetectContentType(data)
-	if !slices.Contains([]string{"image/png", "image/jpeg", "image/webp"}, mimeType) {
+	if !slices.Contains(pictureMimeTypes, mimeType) {
 		return ErrBackdropUnsupported
 	}
 	sum := sha256.Sum256(data)

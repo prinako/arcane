@@ -1,8 +1,7 @@
 <script lang="ts">
+	import * as ArcaneTooltip from '@getarcaneapp/ui/arcane-tooltip';
+	import { cn } from '@getarcaneapp/ui/utils';
 	import type { Snippet } from 'svelte';
-
-	import * as ArcaneTooltip from '#lib/components/arcane-tooltip/index.js';
-	import { cn } from '#lib/utils.js';
 
 	const maxWidthClasses = {
 		'resource-name': 'max-w-resource-name',
@@ -32,7 +31,12 @@
 				{...props}
 				{href}
 				aria-label={href ? name : undefined}
-				class={cn('inline-flex min-w-0 whitespace-nowrap', maxWidthClasses[maxWidth], href && 'hover:underline', className)}
+				class={cn(
+					'inline-flex min-w-0 whitespace-nowrap',
+					maxWidthClasses[maxWidth],
+					href && 'hover:underline',
+					className
+				)}
 			>
 				<span class="truncate">{name.slice(0, -12)}</span><span class="shrink-0">{name.slice(-12)}</span>
 			</svelte:element>

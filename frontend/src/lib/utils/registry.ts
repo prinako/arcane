@@ -1,5 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
-import type { ContainerRegistry } from '#lib/types/containerregistry.js';
+import type { ContainerRegistry } from '#lib/types/api.js';
 
 type RegistryIdentity = Pick<ContainerRegistry, 'url' | 'host' | 'registryType'>;
 
@@ -38,7 +38,11 @@ export function arcaneToolsImage(registry: string, version: string): string {
 
 export function arcaneTrivyDbImages(registry: string): string[] {
 	const host = arcaneRegistryHost(registry);
-	return [`${host}/getarcaneapp/trivy-db:2`, `${host}/getarcaneapp/trivy-java-db:1`, `${host}/getarcaneapp/trivy-checks:1`];
+	return [
+		`${host}/getarcaneapp/trivy-db:2`,
+		`${host}/getarcaneapp/trivy-java-db:1`,
+		`${host}/getarcaneapp/trivy-checks:1`
+	];
 }
 
 export function arcaneUpdateCheckImage(registry: string, isLocalEnvironment: boolean): string | null {

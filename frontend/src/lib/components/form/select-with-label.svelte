@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
-	import * as Select from '#lib/components/ui/select/index.js';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import { Label } from '@getarcaneapp/ui/label';
+	import * as Select from '@getarcaneapp/ui/select';
+
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -43,8 +44,9 @@
 	const uid = $props.id();
 	const selected = $derived(options.find((o) => o.value === value));
 	const describedBy = $derived(
-		[ariaDescribedby, description && !hideLabel && `${uid}-description`, error && `${uid}-error`].filter(Boolean).join(' ') ||
-			undefined
+		[ariaDescribedby, description && !hideLabel && `${uid}-description`, error && `${uid}-error`]
+			.filter(Boolean)
+			.join(' ') || undefined
 	);
 </script>
 

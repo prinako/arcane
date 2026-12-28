@@ -9,6 +9,7 @@
 		yaml: 'compose',
 		env: 'env',
 		json: 'none',
+		ini: 'none',
 		toml: 'none',
 		dockerfile: 'none',
 		shell: 'none',
@@ -24,8 +25,9 @@
 		yaml: async () => [(await import('@codemirror/lang-yaml')).yaml()],
 		env: async () => [StreamLanguage.define((await import('@codemirror/legacy-modes/mode/properties')).properties)],
 		json: async () => [(await import('@codemirror/lang-json')).json()],
+		ini: async () => [StreamLanguage.define((await import('./stream-languages')).ini)],
 		toml: async () => [StreamLanguage.define((await import('@codemirror/legacy-modes/mode/toml')).toml)],
-		dockerfile: async () => [StreamLanguage.define((await import('@codemirror/legacy-modes/mode/dockerfile')).dockerFile)],
+		dockerfile: async () => [StreamLanguage.define((await import('./stream-languages')).dockerfile)],
 		shell: async () => [StreamLanguage.define((await import('@codemirror/legacy-modes/mode/shell')).shell)],
 		javascript: async () => [(await import('@codemirror/lang-javascript')).javascript({ jsx: true })],
 		typescript: async () => [(await import('@codemirror/lang-javascript')).javascript({ typescript: true, jsx: true })],
@@ -60,20 +62,26 @@
 </script>
 
 <script lang="ts">
-	import { browser } from '$app/env';
 	import { acceptCompletion, autocompletion, type Completion, type CompletionContext } from '@codemirror/autocomplete';
 	import { foldAll, unfoldAll, foldKeymap, indentUnit } from '@codemirror/language';
-	import { linter, lintGutter, nextDiagnostic, previousDiagnostic, type Diagnostic, type LintSource } from '@codemirror/lint';
+	import {
+		linter,
+		lintGutter,
+		nextDiagnostic,
+		previousDiagnostic,
+		type Diagnostic,
+		type LintSource
+	} from '@codemirror/lint';
 	import { EditorState, Prec } from '@codemirror/state';
 	import { keymap, hoverTooltip, EditorView, ViewPlugin, closeHoverTooltips, hasHoverTooltips } from '@codemirror/view';
+	import * as Command from '@getarcaneapp/ui/command';
+	import * as ContextMenu from '@getarcaneapp/ui/context-menu';
+	import { isTouchDevice } from '@getarcaneapp/ui/hooks/is-touch-device';
 	import { mode } from 'mode-watcher';
 	import { onMount, untrack } from 'svelte';
 	import CodeMirror from 'svelte-codemirror-editor';
 	import { toast } from 'svelte-sonner';
 
-	import * as Command from '#lib/components/ui/command/index.js';
-	import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
-	import { isTouchDevice } from '#lib/hooks/is-touch-device.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
 
@@ -152,9 +160,9 @@
 
 	const statusHost = hasEditorStatusHost() ? getEditorStatusHost() : null;
 
-	let activeOutlineItems = $state<OutlineItem[]>([]);
-	let activeView = $state<EditorView | null>(null);
-	let schemaState = $state<ComposeSchemaContext | null>(null);
+	let activeOutlineItems = $state.raw<OutlineItem[]>([]);
+	let activeView = $state.raw<EditorView | null>(null);
+	let schemaState = $state.raw<ComposeSchemaContext | null>(null);
 	let shortcutsEnabled = $derived(userStore.current?.preferences?.keyboardShortcutsEnabled !== false);
 	const tabWidth = $derived(userStore.current?.preferences?.editorTabWidth ?? 2);
 	let schemaHoverSuppressedUntil = 0;
@@ -286,7 +294,9 @@
 	}
 
 	function isSchemaHoverSuppressed(view: EditorView): boolean {
-		return hasNonEmptySelection(view) || nativeSelectionTouchesEditor(view) || performance.now() < schemaHoverSuppressedUntil;
+		return (
+			hasNonEmptySelection(view) || nativeSelectionTouchesEditor(view) || performance.now() < schemaHoverSuppressedUntil
+		);
 	}
 
 	function closeActiveSchemaHoverForSelection(view: EditorView) {
@@ -297,7 +307,7 @@
 	}
 
 	function persistEditorState(view: EditorView) {
-		if (!browser || !storageKey) return;
+		if (!storageKey) return;
 		try {
 			const payload = {
 				head: view.state.selection.main.head,
@@ -310,7 +320,7 @@
 	}
 
 	function restoreEditorState(view: EditorView) {
-		if (!browser || !storageKey) return;
+		if (!storageKey) return;
 		try {
 			const raw = sessionStorage.getItem(storageKey);
 			if (!raw) return;
@@ -480,7 +490,10 @@
 		return items;
 	});
 
-	const schemaCompletions = async (context: CompletionContext, yamlContext: YamlPositionContext): Promise<Completion[]> => {
+	const schemaCompletions = async (
+		context: CompletionContext,
+		yamlContext: YamlPositionContext
+	): Promise<Completion[]> => {
 		const schemaModule = await loadComposeSchemaModule();
 		const schema = await schemaModule.getComposeSchemaContext();
 		schemaState = schema;
@@ -494,7 +507,10 @@
 		const prefix = before?.text ?? '';
 
 		if (yamlContext.atKey) {
-			return [...YAML_SNIPPETS, ...schemaModule.getCompletionOptionsForPath(schema.schema, yamlContext.parentPath, prefix)];
+			return [
+				...YAML_SNIPPETS,
+				...schemaModule.getCompletionOptionsForPath(schema.schema, yamlContext.parentPath, prefix)
+			];
 		}
 
 		return schemaModule.getEnumValueCompletions(schema.schema, yamlContext.path);
@@ -743,6 +759,7 @@
 		yaml: createEnterIndentKeymap('yaml'),
 		env: createEnterIndentKeymap('env'),
 		json: createEnterIndentKeymap('json'),
+		ini: createEnterIndentKeymap('ini'),
 		toml: createEnterIndentKeymap('toml'),
 		dockerfile: createEnterIndentKeymap('dockerfile'),
 		shell: createEnterIndentKeymap('shell'),
@@ -823,7 +840,9 @@
 						),
 						autocompletion({
 							...completionOptions,
-							override: [(context) => (editorContext.quadlet ? quadletCompletions(context, editorContext.quadlet) : null)]
+							override: [
+								(context) => (editorContext.quadlet ? quadletCompletions(context, editorContext.quadlet) : null)
+							]
 						})
 					);
 					if (completionOptions.activateOnTyping)
@@ -958,7 +977,7 @@
 	});
 </script>
 
-<div class="arcane-code-editor {autoHeight ? 'auto-height' : 'full-height'}">
+<div class={['arcane-code-editor', autoHeight ? 'auto-height' : 'full-height']}>
 	<ContextMenu.Root>
 		<ContextMenu.Trigger>
 			{#snippet child({ props })}
@@ -966,7 +985,9 @@
 					{#if isDiffActive}
 						<div class="merge-shell">
 							<div class="merge-pane-header">
-								<div class="merge-pane-label merge-pane-label-new">{readOnly ? m.selected_version() : m.new_editable()}</div>
+								<div class="merge-pane-label merge-pane-label-new">
+									{readOnly ? m.selected_version() : m.new_editable()}
+								</div>
 								<div class="merge-pane-label merge-pane-label-old">{m.original_read_only()}</div>
 							</div>
 							<div class="merge-legend">
@@ -996,7 +1017,10 @@
 								{#each activeOutlineItems as item (item.id)}
 									<button
 										type="button"
-										class={['w-full rounded-sm px-2 py-1 text-left text-xs hover:bg-primary/18', item.level === 1 && 'pl-4']}
+										class={[
+											'w-full rounded-sm px-2 py-1 text-left text-xs hover:bg-primary/18',
+											item.level === 1 && 'pl-4'
+										]}
 										onclick={() => jumpToOutlineItem(item)}
 									>
 										{item.label}
@@ -1023,7 +1047,9 @@
 				</ContextMenu.Item>
 			{/each}
 			<ContextMenu.Separator />
-			<ContextMenu.Item onSelect={() => (commandPaletteOpen = true)}>{m.compose_editor_command_palette()}</ContextMenu.Item>
+			<ContextMenu.Item onSelect={() => (commandPaletteOpen = true)}>
+				{m.compose_editor_command_palette()}
+			</ContextMenu.Item>
 		</ContextMenu.Content>
 	</ContextMenu.Root>
 
@@ -1127,7 +1153,7 @@
 		font-size: 0.72rem;
 		font-weight: 700;
 		padding: 0.25rem 0.5rem;
-		border-radius: 0.4rem;
+		border-radius: calc(var(--radius) / 2);
 		text-align: center;
 	}
 	.merge-pane-label-new {
@@ -1153,6 +1179,7 @@
 		line-height: 1;
 		padding: 0.22rem 0.45rem;
 		border-radius: 999px;
+		corner-shape: round;
 	}
 	.merge-badge-add {
 		color: var(--success);
@@ -1247,7 +1274,7 @@
 		font-size: 0.75rem;
 		line-height: 1.4;
 		pointer-events: none;
-		border-radius: 0.5rem;
+		border-radius: calc(var(--radius) / 1.5);
 		border: 1px solid var(--border);
 		background: color-mix(in oklab, var(--background) 96%, black 4%);
 		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);

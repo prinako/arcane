@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import * as Card from '@getarcaneapp/ui/card';
+	import * as Table from '@getarcaneapp/ui/table';
 
 	import { PortBadge } from '#lib/components/badges/index.js';
 	import EmptyState from '#lib/components/states/empty-state.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import { ContainersIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { PodInspect } from '#lib/types/podman.js';
+	import type { PodInspect } from '#lib/types/api.js';
 
 	import { getContainerStatusLabel, getStateBadgeVariant } from '../../../containers/container-table.helpers';
 
@@ -50,7 +50,9 @@
 								<div class="flex items-center gap-2">
 									<a
 										class="min-w-0 truncate font-medium hover:underline"
-										href={resolve(`/(app)/containers/[containerId]?env=${encodeURIComponent(envId)}`, { containerId: member.id })}
+										href={resolve(`/(app)/containers/[containerId]?env=${encodeURIComponent(envId)}`, {
+											containerId: member.id
+										})}
 									>
 										{member.name}
 									</a>
@@ -61,9 +63,13 @@
 							</Table.Cell>
 							<Table.Cell><span class="font-mono text-xs break-all">{member.image || '—'}</span></Table.Cell>
 							<Table.Cell>
-								<Badge variant={getStateBadgeVariant(member.state)} minWidth="20">{getContainerStatusLabel(member.state)}</Badge>
+								<Badge variant={getStateBadgeVariant(member.state)} minWidth="20">
+									{getContainerStatusLabel(member.state)}
+								</Badge>
 							</Table.Cell>
-							{#if hasStatus}<Table.Cell><span class="text-muted-foreground">{member.status || '—'}</span></Table.Cell>{/if}
+							{#if hasStatus}
+								<Table.Cell><span class="text-muted-foreground">{member.status || '—'}</span></Table.Cell>
+							{/if}
 							<Table.Cell>
 								<PortBadge
 									environmentId={envId}

@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
+	import * as Alert from '@getarcaneapp/ui/alert';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
 	import type { Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { useUnsavedChangesGuard } from '#lib/hooks/use-unsaved-changes-guard.svelte.js';
 	import { AlertIcon, ExternalLinkIcon } from '#lib/icons/index.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -86,6 +86,11 @@
 		{#if !isReadOnly}
 			<ArcaneButton action="save" loading={isSaving} disabled={!isDirty} onclick={handleSave} />
 		{/if}
-		<ArcaneButton action="base" href={projectHref} icon={ExternalLinkIcon} customLabel={m.container_compose_view_project()} />
+		<ArcaneButton
+			action="base"
+			href={projectHref}
+			icon={ExternalLinkIcon}
+			customLabel={m.container_compose_view_project()}
+		/>
 	</div>
 </div>

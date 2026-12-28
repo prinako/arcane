@@ -1,30 +1,27 @@
 <script lang="ts">
+	import * as Alert from '@getarcaneapp/ui/alert';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { untrack } from 'svelte';
 
 	import BackupPolicyDialog from '#lib/components/backup-policy-dialog.svelte';
 	import SelectWithLabel from '#lib/components/form/select-with-label.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { AlertIcon } from '#lib/icons/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { systemBackupOptionsQuery, systemProjectBackupOptionsQuery } from '#lib/query/backups.js';
 	import { systemBackupService } from '#lib/services/system-backup-service.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import type {
-		UpdateBackupPolicy,
-		S3Destination,
+		GlobalProjectBackupOption,
+		GlobalProjectBackupPolicy,
+		RemoteDestination,
 		SystemBackupPolicy,
 		SystemVolumeBackupOption,
 		SystemVolumeBackupPolicy,
-		SystemVolumeSelectionMode,
+		UpdateBackupPolicy,
+		UpdateGlobalProjectBackupPolicy,
 		UpdateSystemBackupPolicy,
 		UpdateSystemVolumeBackupPolicy
-	} from '#lib/types/backup.js';
-	import type {
-		GlobalProjectBackupOption,
-		GlobalProjectBackupPolicy,
-		UpdateGlobalProjectBackupPolicy
-	} from '#lib/types/project.js';
+	} from '#lib/types/api.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { backupPolicyUpdateFromPolicy } from '#lib/utils/backups.js';
 
@@ -62,7 +59,7 @@
 		volumePolicies: SystemVolumeBackupPolicy[];
 		recoveryKeyStored: boolean;
 		localDockerDisabled?: boolean;
-		destinations: S3Destination[];
+		destinations: RemoteDestination[];
 		volumeOptions: SystemVolumeBackupOption[];
 		volumeOptionsLoading: boolean;
 		onLoadVolumeOptions: () => Promise<void>;
@@ -83,7 +80,7 @@
 		if (initialType === 'system') {
 			if (!policyId && localDockerDisabled) {
 				return {
-					selectionMode: 'blocklist' as SystemVolumeSelectionMode,
+					selectionMode: 'blocklist' as SystemBackupPolicy['selectionMode'],
 					selected: [LOCAL_DOCKER_ENVIRONMENT_ID],
 					ignoreAnonymous: true
 				};
@@ -102,16 +99,25 @@
 			};
 		}
 		const policy = volumePolicies.find((item) => item.id === policyId);
-		return { selectionMode: policy?.selectionMode, selected: policy?.volumeNames, ignoreAnonymous: policy?.ignoreAnonymous };
+		return {
+			selectionMode: policy?.selectionMode,
+			selected: policy?.volumeNames,
+			ignoreAnonymous: policy?.ignoreAnonymous
+		};
 	});
-	let selectionMode = $state<SystemVolumeSelectionMode>(initialScope.selectionMode ?? 'all');
-	let selected = $state<string[]>([...(initialScope.selected ?? [])]);
+	let selectionMode = $state<SystemBackupPolicy['selectionMode']>(initialScope.selectionMode ?? 'all');
+	let selected = $state.raw<string[]>([...(initialScope.selected ?? [])]);
 	let ignoreAnonymous = $state(initialScope.ignoreAnonymous ?? true);
-	let volumeSelectionMode = $state<SystemVolumeSelectionMode>(initialProjectPolicy?.volumeSelectionMode ?? 'all');
-	let selectedVolumes = $state<string[]>((initialProjectPolicy?.volumes ?? []).map(projectVolumeValue));
+	let volumeSelectionMode = $state<SystemBackupPolicy['selectionMode']>(
+		initialProjectPolicy?.volumeSelectionMode ?? 'all'
+	);
+	let selectedVolumes = $state.raw<string[]>((initialProjectPolicy?.volumes ?? []).map(projectVolumeValue));
 	const selectedSet = $derived(new Set(selected));
 	const systemOptionsQuery = createQuery(() => ({ ...systemBackupOptionsQuery(), enabled: backupType === 'system' }));
-	const projectOptionsQuery = createQuery(() => ({ ...systemProjectBackupOptionsQuery(), enabled: backupType === 'project' }));
+	const projectOptionsQuery = createQuery(() => ({
+		...systemProjectBackupOptionsQuery(),
+		enabled: backupType === 'project'
+	}));
 	const projectVolumeOptions = $derived((projectOptionsQuery.data ?? []).filter((project) => projectSelected(project)));
 	const scopeOptions = $derived.by(() => {
 		if (backupType === 'system') return systemOptionsQuery.data ?? [];

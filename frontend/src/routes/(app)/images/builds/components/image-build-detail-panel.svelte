@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
+
 	import IfPermitted from '#lib/components/if-permitted.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { CloseIcon, RedeployIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { ImageBuildRecord } from '#lib/types/image.js';
+	import type { ImageBuildRecord } from '#lib/types/api.js';
 
 	import {
 		buildHistoryStatusLabel,
@@ -49,7 +50,9 @@
 	<div class="flex items-start gap-2">
 		<div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
 			<span class="font-mono text-sm font-medium break-all">{getBuildTitle(build)}</span>
-			<Badge variant={getBuildStatusBadgeVariant(build.status)} size="sm">{buildHistoryStatusLabel(build.status)}</Badge>
+			<Badge variant={getBuildStatusBadgeVariant(build.status)} size="sm">
+				{buildHistoryStatusLabel(build.status)}
+			</Badge>
 		</div>
 		<ArcaneButton
 			action="base"
@@ -91,7 +94,11 @@
 				</div>
 			{:else if outputEntries.length > 0}
 				{#each outputEntries as entry, entryIndex (entry.text + entryIndex)}
-					<div class={entry.isError ? 'break-words whitespace-pre-wrap text-destructive' : 'break-words whitespace-pre-wrap'}>
+					<div
+						class={
+							entry.isError ? 'break-words whitespace-pre-wrap text-destructive' : 'break-words whitespace-pre-wrap'
+						}
+					>
 						{entry.text}
 					</div>
 				{/each}

@@ -1,5 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
-import type { IconCatalog } from '#lib/types/user.js';
+import type { UserPreferences } from '#lib/types/api.js';
 
 export type LabelEntry = {
 	key: string;
@@ -74,7 +74,14 @@ const BOOL_KEYS = new Set([
 	'volume-helper',
 	'created'
 ]);
-const LIST_KEYS = new Set(['depends-on', 'depends_on', 'entrypoints', 'middlewares', 'config_files', 'environment_file']);
+const LIST_KEYS = new Set([
+	'depends-on',
+	'depends_on',
+	'entrypoints',
+	'middlewares',
+	'config_files',
+	'environment_file'
+]);
 const TEXT_KEYS = new Set(['title', 'description', 'authors', 'vendor']);
 const ICON_VARIANTS: Record<string, '' | 'light' | 'dark'> = {
 	'com.getarcaneapp.arcane.icon': '',
@@ -107,7 +114,14 @@ const STRUCTURED_RULES: StructuredRule[] = [
 			k.startsWith('io.getarcane.') ||
 			k === 'com.arcane.created' ||
 			Object.hasOwn(ICON_VARIANTS, k),
-		prefixes: ['com.getarcaneapp.arcane.', 'com.getarcaneapp.', 'app.getarcane.', 'io.getarcane.', 'arcane.', 'com.arcane.']
+		prefixes: [
+			'com.getarcaneapp.arcane.',
+			'com.getarcaneapp.',
+			'app.getarcane.',
+			'io.getarcane.',
+			'arcane.',
+			'com.arcane.'
+		]
 	},
 	{
 		id: 'oci',
@@ -151,7 +165,11 @@ function parseSafeHttpUrl(raw: string): string | null {
 	}
 }
 
-export function resolveIconPreviewUrl(raw: string, variant: '' | 'light' | 'dark', catalog: IconCatalog): string | null {
+export function resolveIconPreviewUrl(
+	raw: string,
+	variant: '' | 'light' | 'dark',
+	catalog: NonNullable<UserPreferences['iconCatalog']>
+): string | null {
 	const trimmed = raw.trim();
 	if (!trimmed || trimmed.toLowerCase().startsWith('data:')) return null;
 	const direct = parseSafeHttpUrl(trimmed);
@@ -230,13 +248,22 @@ function resolveFieldLabel(suffix: string, rawKey: string): string {
 	return suffix || rawKey;
 }
 
-function formatFieldValue(rawKey: string, suffix: string, rawValue: string, iconCatalog: IconCatalog): LabelValue {
+function formatFieldValue(
+	rawKey: string,
+	suffix: string,
+	rawValue: string,
+	iconCatalog: NonNullable<UserPreferences['iconCatalog']>
+): LabelValue {
 	const lowerKey = rawKey.toLowerCase();
 	const lowerSuffix = suffix.toLowerCase();
 	const lastSegment = lowerSuffix.split('.').at(-1) ?? lowerSuffix;
 
 	if (Object.hasOwn(ICON_VARIANTS, lowerKey)) {
-		return { kind: 'icon', rawValue, previewUrl: resolveIconPreviewUrl(rawValue, ICON_VARIANTS[lowerKey]!, iconCatalog) };
+		return {
+			kind: 'icon',
+			rawValue,
+			previewUrl: resolveIconPreviewUrl(rawValue, ICON_VARIANTS[lowerKey]!, iconCatalog)
+		};
 	}
 	if (lowerKey === 'com.getarcaneapp.arcane.updater.delay' && /^\d+$/.test(rawValue.trim())) {
 		return { kind: 'hours', hours: Number.parseInt(rawValue.trim(), 10) };
@@ -277,7 +304,11 @@ function stripPrefix(key: string, prefixes: string[]): string {
 	return matched ? key.slice(matched.length) : key;
 }
 
-function parseStructuredGroup(rule: StructuredRule, entries: LabelEntry[], iconCatalog: IconCatalog): LabelGroup {
+function parseStructuredGroup(
+	rule: StructuredRule,
+	entries: LabelEntry[],
+	iconCatalog: NonNullable<UserPreferences['iconCatalog']>
+): LabelGroup {
 	const fields: LabelField[] = entries.map((entry) => {
 		const suffix = stripPrefix(entry.key, rule.prefixes);
 		return {
@@ -289,7 +320,11 @@ function parseStructuredGroup(rule: StructuredRule, entries: LabelEntry[], iconC
 	return { id: rule.id, fields, resources: [] };
 }
 
-function extractTraefikHosts(rule: string, protocol: string, useHttps: boolean): Array<{ label: string; href: string | null }> {
+function extractTraefikHosts(
+	rule: string,
+	protocol: string,
+	useHttps: boolean
+): Array<{ label: string; href: string | null }> {
 	const seen = new Set<string>();
 	const links: Array<{ label: string; href: string | null }> = [];
 	for (const match of rule.matchAll(TRAEFIK_HOST_CLAUSE_REGEX)) {
@@ -314,7 +349,10 @@ const TRAEFIK_KIND_TO_SINGULAR: Record<'routers' | 'services' | 'middlewares', L
 	middlewares: 'middleware'
 };
 
-function parseTraefikGroup(entries: LabelEntry[], iconCatalog: IconCatalog): LabelGroup {
+function parseTraefikGroup(
+	entries: LabelEntry[],
+	iconCatalog: NonNullable<UserPreferences['iconCatalog']>
+): LabelGroup {
 	const fields: LabelField[] = [];
 	const buckets: Record<
 		'routers' | 'services' | 'middlewares',
@@ -451,7 +489,7 @@ function parseTraefikGroup(entries: LabelEntry[], iconCatalog: IconCatalog): Lab
 	return { id: 'traefik', fields, resources };
 }
 
-function parseOfeliaGroup(entries: LabelEntry[], iconCatalog: IconCatalog): LabelGroup {
+function parseOfeliaGroup(entries: LabelEntry[], iconCatalog: NonNullable<UserPreferences['iconCatalog']>): LabelGroup {
 	const fields: LabelField[] = [];
 	const jobMap = new Map<string, { type: string; name: string; props: Array<{ prop: string; entry: LabelEntry }> }>();
 
@@ -509,7 +547,7 @@ function parseOfeliaGroup(entries: LabelEntry[], iconCatalog: IconCatalog): Labe
 
 export function parseWellKnownLabels(
 	labels: Record<string, string> | null | undefined,
-	iconCatalog: IconCatalog = 'selfhst'
+	iconCatalog: NonNullable<UserPreferences['iconCatalog']> = 'selfhst'
 ): ParsedLabelsResult {
 	const raw: LabelEntry[] = Object.entries(labels ?? {})
 		.map(([key, value]) => ({ key, value: value == null ? '' : String(value) }))

@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Badge } from '@getarcaneapp/ui/badge';
+
 	import { DownloadIcon, ResetIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { Environment, EnvironmentStatus } from '#lib/types/environment.js';
+	import type { Environment } from '#lib/types/api.js';
 	import { formatDateTimeShort } from '#lib/utils/formatting.js';
 
 	import AgentHostDetails from './agent-host-details.svelte';
@@ -17,7 +18,7 @@
 		onGenerateEnrollmentToken
 	}: {
 		environment: Environment;
-		currentStatus: EnvironmentStatus;
+		currentStatus: Environment['status'];
 		showMTLSDownloads: boolean;
 		isGeneratingToken: boolean;
 		onGenerateEnrollmentToken: () => void;
@@ -55,7 +56,9 @@
 					<div class="min-w-0">
 						<div class="flex items-center gap-2">
 							<span class="text-sm font-semibold">{m.environments_agent_mtls_certificate_status_label()}</span>
-							<Badge variant={mtlsCertificateBadge.variant} size="sm" hoverEffect="none">{mtlsCertificateBadge.text}</Badge>
+							<Badge variant={mtlsCertificateBadge.variant} size="sm" hoverEffect="none">
+								{mtlsCertificateBadge.text}
+							</Badge>
 						</div>
 						{#if cert.commonName}
 							<div class="mt-1 font-mono text-xs break-all text-muted-foreground select-all">{cert.commonName}</div>

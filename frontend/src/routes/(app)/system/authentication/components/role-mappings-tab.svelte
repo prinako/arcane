@@ -1,18 +1,18 @@
 <script lang="ts">
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import IfPermitted from '#lib/components/if-permitted.svelte';
 	import SettingsSection from '#lib/components/settings/settings-section.svelte';
 	import OidcMappingFormSheet from '#lib/components/sheets/oidc-mapping-form-sheet.svelte';
+	import { EmptyState } from '#lib/components/states/index.js';
+	import { UsersIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { oidcMappingListQuery } from '#lib/query/oidc-mappings.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { oidcMappingService } from '#lib/services/oidc-mapping-service.js';
-	import type { Environment } from '#lib/types/environment.js';
-	import type { OidcRoleMapping, Role } from '#lib/types/role.js';
-	import type { OidcRoleMappingWritable } from '#lib/types/ui/role.js';
+	import type { Environment, OidcRoleMapping, OidcRoleMappingBody, Role } from '#lib/types/api.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { changedFields } from '#lib/utils/payload.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
@@ -31,7 +31,7 @@
 	const oidcMappingsQuery = createQuery(() => oidcMappingListQuery());
 	const oidcMappings = $derived(oidcMappingsQuery.data ?? initialMappings);
 	let mappingSheetOpen = $state(false);
-	let editingMapping: OidcRoleMapping | null = $state(null);
+	let editingMapping: OidcRoleMapping | null = $state.raw(null);
 	let mappingSaving = $state(false);
 
 	function openCreateMapping() {
@@ -44,7 +44,7 @@
 		mappingSheetOpen = true;
 	}
 
-	async function submitMapping(formData: Required<Pick<OidcRoleMapping, OidcRoleMappingWritable>>) {
+	async function submitMapping(formData: Required<Pick<OidcRoleMapping, keyof OidcRoleMappingBody>>) {
 		mappingSaving = true;
 
 		if (editingMapping) {
@@ -66,7 +66,9 @@
 			});
 		} else {
 			await handleApiResultWithCallbacks({
-				result: await tryCatch(oidcMappingService.create({ ...formData, environmentId: formData.environmentId ?? undefined })),
+				result: await tryCatch(
+					oidcMappingService.create({ ...formData, environmentId: formData.environmentId ?? undefined })
+				),
 				message: m.common_create_failed({ resource: m.resource_oidc_mapping() }),
 				setLoadingState: (v) => (mappingSaving = v),
 				onSuccess: async () => {
@@ -80,7 +82,11 @@
 </script>
 
 <IfPermitted adminOnly>
-	<SettingsSection title={m.oidc_role_mappings_title()} description={m.oidc_role_mappings_description()} variant="plain">
+	<SettingsSection
+		title={m.oidc_role_mappings_title()}
+		description={m.oidc_role_mappings_description()}
+		variant="plain"
+	>
 		{#snippet actions()}
 			<ArcaneButton
 				action="create"
@@ -98,9 +104,7 @@
 				onEdit={openEditMapping}
 			/>
 		{:else}
-			<div class="rounded-xl border border-dashed border-border/60 p-6 text-center">
-				<p class="text-sm text-muted-foreground">{m.oidc_mappings_empty_body()}</p>
-			</div>
+			<EmptyState icon={UsersIcon} title={m.no_oidc_ldap_group_mappings()} description={m.oidc_mappings_empty_body()} />
 		{/if}
 	</SettingsSection>
 </IfPermitted>

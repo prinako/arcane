@@ -1,5 +1,6 @@
 <script lang="ts">
-	import * as ArcaneTooltip from '#lib/components/arcane-tooltip/index.js';
+	import * as ArcaneTooltip from '@getarcaneapp/ui/arcane-tooltip';
+
 	import { EnvironmentsIcon, AgentIcon } from '#lib/icons/index.js';
 	import { environmentColor } from '#lib/stores/environment-colors.store.svelte.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
@@ -19,7 +20,11 @@
 		<!-- A plain span keeps the trigger from swallowing the row click. -->
 		<ArcaneTooltip.Trigger>
 			{#snippet child({ props })}
-				<span {...props} class="inline-flex size-4 items-center justify-center" aria-label={environmentName(environmentId)}>
+				<span
+					{...props}
+					class="inline-flex size-4 items-center justify-center"
+					aria-label={environmentName(environmentId)}
+				>
 					<span class="size-2.5 rounded-full bg-(--environment-color)" style:--environment-color={color}></span>
 				</span>
 			{/snippet}
@@ -28,11 +33,14 @@
 	</ArcaneTooltip.Root>
 {:else}
 	<span
-		class={['inline-flex min-w-0 items-center gap-1.5 text-sm', color ? 'environment-colored' : 'text-muted-foreground']}
+		class={[
+			'inline-flex max-w-full min-w-0 items-center gap-1.5 text-sm',
+			color ? 'environment-colored' : 'text-muted-foreground'
+		]}
 		style:--environment-color={color}
 	>
 		<Icon class="size-3.5 shrink-0" />
-		<span class="whitespace-nowrap">{environmentName(environmentId)}</span>
+		<span class="truncate">{environmentName(environmentId)}</span>
 	</span>
 {/if}
 

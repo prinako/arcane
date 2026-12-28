@@ -1,32 +1,31 @@
 import * as m from '#lib/paraglide/messages.js';
-import { type NotificationSettings } from '#lib/types/notification.js';
+import type { NotificationSettings, NotificationSettingsBody } from '#lib/types/api.js';
 import {
 	NOTIFICATION_PROVIDER_KEYS,
-	type NotificationProviderKey,
-	type NotificationSettingsUpsert,
-	type ProviderFormValuesMap,
-	discordSettingsToFormValues,
-	emailSettingsToFormValues,
-	telegramSettingsToFormValues,
-	signalSettingsToFormValues,
-	slackSettingsToFormValues,
-	ntfySettingsToFormValues,
-	pushoverSettingsToFormValues,
-	gotifySettingsToFormValues,
-	matrixSettingsToFormValues,
-	googleChatSettingsToFormValues,
-	genericSettingsToFormValues,
 	discordFormValuesToSettings,
+	discordSettingsToFormValues,
 	emailFormValuesToSettings,
-	telegramFormValuesToSettings,
-	signalFormValuesToSettings,
-	slackFormValuesToSettings,
-	ntfyFormValuesToSettings,
-	pushoverFormValuesToSettings,
-	gotifyFormValuesToSettings,
-	matrixFormValuesToSettings,
+	emailSettingsToFormValues,
+	genericFormValuesToSettings,
+	genericSettingsToFormValues,
 	googleChatFormValuesToSettings,
-	genericFormValuesToSettings
+	googleChatSettingsToFormValues,
+	gotifyFormValuesToSettings,
+	gotifySettingsToFormValues,
+	matrixFormValuesToSettings,
+	matrixSettingsToFormValues,
+	ntfyFormValuesToSettings,
+	ntfySettingsToFormValues,
+	pushoverFormValuesToSettings,
+	pushoverSettingsToFormValues,
+	signalFormValuesToSettings,
+	signalSettingsToFormValues,
+	slackFormValuesToSettings,
+	slackSettingsToFormValues,
+	telegramFormValuesToSettings,
+	telegramSettingsToFormValues,
+	type NotificationProviderKey,
+	type ProviderFormValuesMap
 } from '#lib/types/ui/notification.js';
 
 export type NotificationSettingsByProvider = Record<NotificationProviderKey, NotificationSettings | null>;
@@ -37,7 +36,7 @@ export type NotificationProviderDefinition<K extends NotificationProviderKey> = 
 	label: () => string;
 	description: () => string;
 	fromSettings: (settings?: NotificationSettings) => ProviderFormValuesMap[K];
-	toSettings: (values: ProviderFormValuesMap[K]) => NotificationSettingsUpsert;
+	toSettings: (values: ProviderFormValuesMap[K]) => NotificationSettingsBody;
 };
 
 type NotificationProviderDefinitions = {
@@ -124,7 +123,9 @@ const notificationProviderDefinitions = {
 	}
 } satisfies NotificationProviderDefinitions;
 
-export function createNotificationSettingsByProvider(settings: NotificationSettings[] = []): NotificationSettingsByProvider {
+export function createNotificationSettingsByProvider(
+	settings: NotificationSettings[] = []
+): NotificationSettingsByProvider {
 	const byProvider = Object.fromEntries(
 		NOTIFICATION_PROVIDER_KEYS.map((provider) => [provider, null])
 	) as NotificationSettingsByProvider;
@@ -147,11 +148,15 @@ export function createNotificationProviderFormState(
 	) as NotificationProviderFormState;
 }
 
-function cloneProviderFormValues<K extends NotificationProviderKey>(values: ProviderFormValuesMap[K]): ProviderFormValuesMap[K] {
+function cloneProviderFormValues<K extends NotificationProviderKey>(
+	values: ProviderFormValuesMap[K]
+): ProviderFormValuesMap[K] {
 	return JSON.parse(JSON.stringify(values)) as ProviderFormValuesMap[K];
 }
 
-export function cloneNotificationProviderFormState(state: NotificationProviderFormState): NotificationProviderFormState {
+export function cloneNotificationProviderFormState(
+	state: NotificationProviderFormState
+): NotificationProviderFormState {
 	return Object.fromEntries(
 		NOTIFICATION_PROVIDER_KEYS.map((provider) => [provider, cloneProviderFormValues(state[provider])])
 	) as NotificationProviderFormState;
@@ -174,6 +179,6 @@ export function getNotificationProviderDefinition<K extends NotificationProvider
 export function notificationProviderFormValuesToSettings<K extends NotificationProviderKey>(
 	provider: K,
 	values: ProviderFormValuesMap[K]
-): NotificationSettingsUpsert {
+): NotificationSettingsBody {
 	return getNotificationProviderDefinition(provider).toSettings(values);
 }

@@ -1,9 +1,9 @@
 <script lang="ts">
+	import * as Alert from '@getarcaneapp/ui/alert';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
 	import { createQuery } from '@tanstack/svelte-query';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import NetworkDiagram from '#lib/components/network-diagram/network-diagram.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { AlertIcon } from '#lib/icons/index.js';
 	import { ResourcePageLayout, type ActionButton } from '#lib/layouts/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -61,7 +61,11 @@
 								action="refresh"
 								customLabel={m.common_retry()}
 								onClickPromise={async () =>
-									handleApiResultWithCallbacks({ result: await tryCatch(topologyQuery.refetch()), message: m.common_failed() })}
+									handleApiResultWithCallbacks({
+										result: await tryCatch(topologyQuery.refetch()),
+										message: m.common_failed()
+									})
+								}
 							/>
 						</div>
 					</Alert.Root>

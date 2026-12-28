@@ -1,28 +1,29 @@
 <script lang="ts">
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import * as Alert from '@getarcaneapp/ui/alert';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import * as Breadcrumb from '@getarcaneapp/ui/breadcrumb';
+	import { Checkbox } from '@getarcaneapp/ui/checkbox';
+	import { CopyButton } from '@getarcaneapp/ui/copy-button';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
+	import * as InputGroup from '@getarcaneapp/ui/input-group';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
+	import { cn } from '@getarcaneapp/ui/utils';
 	import { useQueryClient } from '@tanstack/svelte-query';
+	import { onDestroy } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	import type { ActionButton } from '#lib/components/action-button-group/types.js';
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
 	import { EmptyState } from '#lib/components/states/index.js';
-	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import * as InputGroup from '#lib/components/ui/input-group/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { AlertIcon, ArrowRightIcon, RegistryIcon, SearchIcon, TagIcon, TrashIcon } from '#lib/icons/index.js';
 	import { ResourceDetailLayout } from '#lib/layouts/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { containerRegistryService } from '#lib/services/container-registry-service.js';
 	import type { ContainerRegistryRepositoryTagRow } from '#lib/types/ui/containerregistry.js';
-	import { cn } from '#lib/utils.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { bulkConfirmAndRun, confirmAndRun } from '#lib/utils/bulk-actions.js';
 	import { hasShownPermission } from '#lib/utils/environments.js';
@@ -42,7 +43,7 @@
 	const canDeleteTags = $derived(hasShownPermission('registries:delete-tags'));
 
 	let selecting = $state(false);
-	let selected = $state<string[]>([]);
+	let selected = $state.raw<string[]>([]);
 	let deletingTag = $state<string | null>(null);
 	let bulkDeleting = $state(false);
 	let refreshing = $state(false);
@@ -69,6 +70,7 @@
 	}
 
 	const search = debounced((value: string) => navigate({ search: value.trim(), page: 1 }), 300);
+	onDestroy(search.cancel);
 
 	function submitRepositoryQuery(event: SubmitEvent) {
 		event.preventDefault();
@@ -109,13 +111,21 @@
 		refreshing = true;
 		try {
 			const registries = queryKeys.containerRegistries;
-			await queryClient.invalidateQueries({ queryKey: registries.repositoriesPrefix(registry.id), refetchType: 'none' });
+			await queryClient.invalidateQueries({
+				queryKey: registries.repositoriesPrefix(registry.id),
+				refetchType: 'none'
+			});
 			if (repository) {
-				await queryClient.invalidateQueries({ queryKey: registries.tagsPrefix(registry.id, repository), refetchType: 'none' });
+				await queryClient.invalidateQueries({
+					queryKey: registries.tagsPrefix(registry.id, repository),
+					refetchType: 'none'
+				});
 			}
 			await refreshAll();
 		} catch (err) {
-			toast.error(m.common_refresh_failed({ resource: m.common_registry() }), { description: extractApiErrorMessage(err) });
+			toast.error(m.common_refresh_failed({ resource: m.common_registry() }), {
+				description: extractApiErrorMessage(err)
+			});
 		} finally {
 			refreshing = false;
 		}
@@ -157,7 +167,8 @@
 			run: (tag) => containerRegistryService.deleteTag(registry.id, repository, tag),
 			messages: {
 				success: () => m.registries_bulk_delete_tags_success({ count: ids.length }),
-				partial: (success, total, failed) => m.common_bulk_delete_partial({ success, total, failed, resource: m.common_tags() }),
+				partial: (success, total, failed) =>
+					m.common_bulk_delete_partial({ success, total, failed, resource: m.common_tags() }),
 				failure: () => m.registries_bulk_delete_tags_failed({ count: ids.length })
 			},
 			setLoading: (loading) => (bulkDeleting = loading),
@@ -283,7 +294,11 @@
 				<InputGroup.Addon>
 					<SearchIcon aria-hidden="true" />
 				</InputGroup.Addon>
-				<InputGroup.Input value={data.search} placeholder={m.common_search()} oninput={(e) => search(e.currentTarget.value)} />
+				<InputGroup.Input
+					value={data.search}
+					placeholder={m.common_search()}
+					oninput={(e) => search(e.currentTarget.value)}
+				/>
 			</InputGroup.Root>
 			{#if canDeleteTags && tags.data.length > 0}
 				<div class="ml-auto flex items-center gap-2">

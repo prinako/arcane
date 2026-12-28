@@ -2,12 +2,16 @@ package nodes
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"slices"
 
 	"github.com/containerd/errdefs"
 	"github.com/danielgtaylor/huma/v2"
 
 	mobySwarm "github.com/moby/moby/api/types/swarm"
+
+	kit "kit.getarcane.app"
 
 	environmentInternal "getarcane.dev/arcane/v3/internal/environment"
 	"getarcane.dev/arcane/v3/internal/middleware"
@@ -158,6 +162,10 @@ func (h *Handler) GetNode(ctx context.Context, input *GetSwarmNodeInput) (*handl
 }
 
 func (h *Handler) GetNodeAgentDeployment(ctx context.Context, input *GetSwarmNodeAgentDeploymentInput) (*handlerutil.Out[SwarmNodeAgentDeployment], error) {
+	if err := middleware.RequirePermissions(ctx, "", []string{authz.PermEnvironmentsPair}); err != nil {
+		return nil, err
+	}
+
 	node, err := h.service.GetNode(ctx, input.EnvironmentID, input.NodeID)
 	if err != nil {
 		if errdefs.IsNotFound(err) {
@@ -173,7 +181,7 @@ func (h *Handler) GetNodeAgentDeployment(ctx context.Context, input *GetSwarmNod
 
 	env, err := h.environmentService.EnsureSwarmNodeAgentEnvironment(ctx, environmentInternal.SwarmNodeAgentEnvironmentParams{
 		ParentEnvironmentID: input.EnvironmentID,
-		NodeID:              input.NodeID,
+		NodeID:              node.ID,
 		Hostname:            node.Hostname,
 		UserID:              user.ID,
 		Username:            user.Username,
@@ -199,6 +207,7 @@ func (h *Handler) GetNodeAgentDeployment(ctx context.Context, input *GetSwarmNod
 				DeploymentSnippet: types.DeploymentSnippet{
 					DockerRun:       snippets.DockerRun,
 					DockerCompose:   snippets.DockerCompose,
+					InstallCommand:  snippets.InstallCommand,
 					EnrollmentToken: snippets.EnrollmentToken,
 				},
 				EnvironmentID: env.ID,
@@ -244,10 +253,29 @@ func (h *Handler) PutNodeAgentBinding(ctx context.Context, input *PutSwarmNodeAg
 }
 
 func (h *Handler) DeleteNodeAgentBinding(ctx context.Context, input *DeleteSwarmNodeAgentBindingInput) (*handlerutil.Out[types.MessageResponse], error) {
-	if err := h.environmentService.DetachSwarmNodeEnvironment(ctx, input.EnvironmentID, input.NodeID); err != nil {
+	envs, listErr := h.environmentService.ListSwarmNodeAgentEnvironments(ctx, input.EnvironmentID)
+	if listErr != nil {
+		return nil, huma.Error500InternalServerError(listErr.Error())
+	}
+
+	nodeID := input.NodeID
+	if !slices.ContainsFunc(envs, func(env environmentInternal.Environment) bool {
+		return !env.Hidden && kit.FromPtr(env.SwarmNodeID) == nodeID
+	}) {
+		node, inspectErr := h.service.inspectNode(ctx, input.EnvironmentID, nodeID)
+		remoteErr, _ := errors.AsType[*agent.StatusError](inspectErr)
+		switch {
+		case inspectErr == nil:
+			nodeID = node.ID
+		case !errdefs.IsNotFound(inspectErr) && (remoteErr == nil || remoteErr.StatusCode != http.StatusNotFound):
+			return nil, h.mapError(inspectErr, "Failed to detach swarm node agent")
+		}
+	}
+
+	if err := h.environmentService.DetachSwarmNodeEnvironment(ctx, input.EnvironmentID, nodeID); err != nil {
 		return nil, huma.Error500InternalServerError(err.Error())
 	}
-	return handlerutil.MessageOutput("Swarm node environment detached", ""), nil
+	return handlerutil.MessageOutput("Swarm node agent detached", ""), nil
 }
 
 func (h *Handler) DeleteNodeAgentDeployment(ctx context.Context, input *DeleteSwarmNodeAgentDeploymentInput) (*handlerutil.Out[types.MessageResponse], error) {
@@ -378,13 +406,13 @@ func (h *Handler) JoinEnvironments(ctx context.Context, input *JoinSwarmEnvironm
 			return nil, huma.Error400BadRequest("join target role must be worker or manager")
 		}
 		if permissions == nil || !permissions.Allows(authz.PermSwarmJoin, target.EnvironmentID) {
-			return nil, huma.Error403Forbidden("swarm:join permission is required for every target environment")
+			return nil, huma.Error403Forbidden("swarm:join permission is required for every target agent")
 		}
 	}
 
 	result, err := h.service.JoinEnvironments(ctx, input.EnvironmentID, input.Body)
 	if err != nil {
-		return nil, h.mapError(err, "Failed to join swarm environments")
+		return nil, h.mapError(err, "Failed to join agents to the swarm")
 	}
 	return &handlerutil.Out[types.SwarmJoinEnvironmentsResponse]{Body: types.ApiResponse[types.SwarmJoinEnvironmentsResponse]{Success: true, Data: *result}}, nil
 }
@@ -392,7 +420,7 @@ func (h *Handler) JoinEnvironments(ctx context.Context, input *JoinSwarmEnvironm
 func requireEasyJoinManagerPermissions(ctx context.Context, environmentID string) error {
 	permissions, _ := middleware.PermissionsFromContext(ctx)
 	if permissions == nil || !permissions.Allows(authz.PermSwarmJoin, environmentID) {
-		return huma.Error403Forbidden("swarm:join permission is required on the manager environment")
+		return huma.Error403Forbidden("swarm:join permission is required on the manager agent")
 	}
 	return nil
 }

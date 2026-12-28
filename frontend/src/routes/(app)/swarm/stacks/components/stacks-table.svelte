@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
@@ -11,15 +11,14 @@
 	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
 	import IfPermitted from '#lib/components/if-permitted.svelte';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { EmptyState } from '#lib/components/states/index.js';
 	import { LayersIcon, InspectIcon, TrashIcon, StopIcon, PlayIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { invalidateSwarmStackLists } from '#lib/query/swarm.js';
 	import { swarmService } from '#lib/services/swarm-service.js';
-	import type { SwarmStackSummary } from '#lib/types/swarm.js';
+	import type { PaginatedSwarmStackSummary, SwarmStackSummary } from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
-	import type { SwarmStacksPaginatedResponse } from '#lib/types/ui/swarm.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { type EnvironmentPage, type EnvironmentRow } from '#lib/utils/environments.js';
 	import { formatRelativeTime } from '#lib/utils/formatting.js';
@@ -42,17 +41,9 @@
 	const queryClient = useQueryClient();
 
 	type StackRow = EnvironmentRow<SwarmStackSummary>;
-	type StackPage = EnvironmentPage<SwarmStacksPaginatedResponse>;
+	type StackPage = EnvironmentPage<PaginatedSwarmStackSummary>;
 
 	let isLoading = $state(false);
-
-	function inspectStack(stack: StackRow) {
-		goto(
-			resolve(`/(app)/swarm/stacks/[name]?env=${encodeURIComponent(stack.environmentId)}`, {
-				name: encodeURIComponent(stack.name)
-			})
-		);
-	}
 
 	function handleDelete(stack: StackRow) {
 		openConfirmDialog({
@@ -86,14 +77,14 @@
 		};
 	}
 
-	const columns = [
+	const columns = $derived([
 		{ accessorKey: 'id', title: m.common_id(), hidden: true },
 		...environmentColumns<StackRow>(),
 		{ accessorKey: 'name', title: m.common_name(), sortable: true, cell: NameCell },
 		{ accessorKey: 'services', title: m.services(), sortable: true },
 		{ accessorKey: 'createdAt', title: m.common_created(), sortable: true, cell: CreatedCell },
 		{ accessorKey: 'updatedAt', title: m.common_updated(), sortable: true, cell: UpdatedCell }
-	] satisfies ColumnSpec<StackRow>[];
+	] satisfies ColumnSpec<StackRow>[]);
 
 	const mobileFields = [
 		{ id: 'services', label: m.services(), defaultVisible: true },
@@ -101,7 +92,7 @@
 		{ id: 'updatedAt', label: m.common_updated(), defaultVisible: false }
 	];
 
-	let mobileFieldVisibility = $state<Record<string, boolean>>({});
+	let mobileFieldVisibility = $state.raw<Record<string, boolean>>({});
 </script>
 
 {#snippet NameCell({ item }: { item: StackRow })}
@@ -138,7 +129,8 @@
 		})}
 		title={(item: StackRow) => item.name}
 		subtitle={(item: StackRow) =>
-			(mobileFieldVisibility['createdAt'] ?? true) ? formatRelativeTime(item.createdAt) || m.common_unknown() : null}
+			(mobileFieldVisibility['createdAt'] ?? true) ? formatRelativeTime(item.createdAt) || m.common_unknown() : null
+		}
 		fields={[
 			{
 				label: m.services(),
@@ -161,7 +153,11 @@
 
 {#snippet RowActions({ item }: { item: StackRow })}
 	<RowActionsMenu name={item.name} triggerClass="relative size-8 p-0" iconClass="">
-		<DropdownMenu.Item onclick={() => inspectStack(item)}>
+		<DropdownMenu.Item
+			href={resolve(`/(app)/swarm/stacks/[name]?env=${encodeURIComponent(item.environmentId)}`, {
+				name: encodeURIComponent(item.name)
+			})}
+		>
 			<InspectIcon class="size-4" />
 			{m.common_inspect()}
 		</DropdownMenu.Item>
@@ -199,4 +195,8 @@
 	{mobileFields}
 	rowActions={RowActions}
 	mobileCard={StackMobileCardSnippet}
-/>
+>
+	{#snippet emptyState()}
+		<EmptyState icon={LayersIcon} title={m.no_stacks_yet()} description={m.deploy_stack_to_run_compose_on_swarm()} />
+	{/snippet}
+</ArcaneTable>

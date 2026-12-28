@@ -1,6 +1,9 @@
-import type { MessageResponse } from '#lib/types/base.js';
-import type { ProjectWorkspaceUpdateManifest } from '#lib/types/project.js';
-import type { Workspace, WorkspaceFileContent } from '#lib/types/workspace.js';
+import type {
+	MessageResponse,
+	ProjectWorkspaceUpdateManifest,
+	Workspace,
+	WorkspaceFileContent
+} from '#lib/types/api.js';
 import { createWorkspaceFormData } from '#lib/utils/workspace-files.js';
 
 import BaseAPIService from './api-service';
@@ -15,7 +18,11 @@ class ProjectWorkspaceService extends BaseAPIService {
 		);
 	}
 
-	async getWorkspaceFile(projectId: string, relativePath: string, environmentId: string): Promise<WorkspaceFileContent> {
+	async getWorkspaceFile(
+		projectId: string,
+		relativePath: string,
+		environmentId: string
+	): Promise<WorkspaceFileContent> {
 		return this.handleResponse(
 			this.api.get(`/agents/${environmentId}/projects/${projectId}/workspace/file`, {
 				cache: 'no-store',

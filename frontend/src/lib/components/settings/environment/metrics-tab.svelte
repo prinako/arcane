@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { Switch } from '@getarcaneapp/ui/switch';
+
 	import SettingsRow from '#lib/components/settings/settings-row.svelte';
 	import SettingsSection from '#lib/components/settings/settings-section.svelte';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	import SettingsPanels from '../settings-panels.svelte';
@@ -24,7 +25,12 @@
 {#snippet switchRow(key: MetricsSwitchKey, id: string, label: string, description: string)}
 	<SettingsRow for={id} {label} {description} layout="switch" lock={lock(key)} mixed={mixed(key)}>
 		{#snippet children({ describedBy })}
-			<Switch {id} bind:checked={formInputs[key].value} aria-describedby={describedBy} data-mixed={!!mixed(key) || undefined} />
+			<Switch
+				{id}
+				bind:checked={formInputs[key].value}
+				aria-describedby={describedBy}
+				data-mixed={!!mixed(key) || undefined}
+			/>
 		{/snippet}
 	</SettingsRow>
 {/snippet}

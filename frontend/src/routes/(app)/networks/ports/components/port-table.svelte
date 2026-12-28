@@ -1,20 +1,20 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { Badge } from '@getarcaneapp/ui/badge';
 
 	import ArcaneTable from '#lib/components/arcane-table/arcane-table.svelte';
 	import { environmentColumns } from '#lib/components/arcane-table/environment-column.js';
 	import { UniversalMobileCard } from '#lib/components/arcane-table/index.js';
 	import type { ColumnSpec, MobileFieldVisibility } from '#lib/components/arcane-table/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { EmptyState } from '#lib/components/states/index.js';
 	import { ContainersIcon, ConnectionIcon, GlobeIcon, HashIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { PortMapping } from '#lib/types/port.js';
+	import type { PaginatedPortMapping, PortMapping } from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
-	import type { PortsPaginatedResponse } from '#lib/types/ui/port.js';
 	import type { EnvironmentPage, EnvironmentRow } from '#lib/utils/environments.js';
 
 	type PortRow = EnvironmentRow<PortMapping>;
-	type PortPage = EnvironmentPage<PortsPaginatedResponse>;
+	type PortPage = EnvironmentPage<PaginatedPortMapping>;
 
 	let {
 		ports,
@@ -28,7 +28,7 @@
 		onRetry: () => Promise<unknown>;
 	} = $props();
 
-	let mobileFieldVisibility = $state<Record<string, boolean>>({});
+	let mobileFieldVisibility = $state.raw<Record<string, boolean>>({});
 
 	function formatHostPort(port: PortMapping): string {
 		return port.isPublished && port.hostPort ? String(port.hostPort) : m.ports_no_host_binding();
@@ -100,10 +100,18 @@
 {/snippet}
 
 {#snippet PublishedCell({ item }: { item: PortRow })}
-	<Badge variant={item.isPublished ? 'sky' : 'gray'}>{item.isPublished ? m.published() : m.ports_exposed_label()}</Badge>
+	<Badge variant={item.isPublished ? 'sky' : 'gray'}>
+		{item.isPublished ? m.published() : m.ports_exposed_label()}
+	</Badge>
 {/snippet}
 
-{#snippet PortMobileCardSnippet({ item, mobileFieldVisibility }: { item: PortRow; mobileFieldVisibility: MobileFieldVisibility })}
+{#snippet PortMobileCardSnippet({
+	item,
+	mobileFieldVisibility
+}: {
+	item: PortRow;
+	mobileFieldVisibility: MobileFieldVisibility;
+})}
 	<UniversalMobileCard
 		{item}
 		icon={(item: PortMapping) => ({
@@ -156,7 +164,8 @@
 		href={() =>
 			resolve(`/(app)/containers/[containerId]?env=${encodeURIComponent(item.environmentId)}`, {
 				containerId: item.containerId
-			})}
+			})
+		}
 	/>
 {/snippet}
 
@@ -170,4 +179,12 @@
 	{columns}
 	{mobileFields}
 	mobileCard={PortMobileCardSnippet}
-/>
+>
+	{#snippet emptyState()}
+		<EmptyState
+			icon={ConnectionIcon}
+			title={m.no_ports_yet()}
+			description={m.ports_appear_when_containers_use_them()}
+		/>
+	{/snippet}
+</ArcaneTable>

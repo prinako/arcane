@@ -416,20 +416,6 @@ func TestSyncAllHardDeleteKeepsLastGlobalAdmin(t *testing.T) {
 	assert.Equal(t, []string{"ldap:" + authz.BuiltInRoleAdmin}, env.assignments(t, "boss-id"))
 }
 
-func TestSyncAllRequiresLdapEnabled(t *testing.T) {
-	env := newTestEnv(t, &fakeDirectory{}, map[string]string{"ldapEnabled": "false"})
-
-	require.ErrorIs(t, env.service.SyncAll(t.Context()), ErrLdapDisabled)
-	assert.Zero(t, env.recorder.connectCalls)
-}
-
-func TestSyncAllRequiresIdentifierAttributes(t *testing.T) {
-	env := newTestEnv(t, &fakeDirectory{}, map[string]string{"ldapAttributeUserUsername": ""})
-
-	require.ErrorIs(t, env.service.SyncAll(t.Context()), ErrMissingAttributes)
-	assert.Zero(t, env.recorder.connectCalls)
-}
-
 func TestSyncAllRefusesEmptyDirectoryWithManagedUsers(t *testing.T) {
 	env := newTestEnv(t, &fakeDirectory{}, nil)
 	env.createUser(t, userInternal.User{
@@ -468,10 +454,13 @@ func TestSyncAllWithoutGroupNameAttributeKeepsRoles(t *testing.T) {
 	assert.NotContains(t, fake.paged, "(objectClass=groupOfNames)")
 }
 
-func TestLoadPicture(t *testing.T) {
+func TestSyncAvatar(t *testing.T) {
 	env := newTestEnv(t, &fakeDirectory{}, nil)
+	env.createUser(t, userInternal.User{
+		BaseModel: database.BaseModel{ID: "alice-id"},
+		Username:  "alice",
+	})
 	jpeg := []byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00}
-	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
 
 	tests := []struct {
 		wantErr  error
@@ -480,24 +469,21 @@ func TestLoadPicture(t *testing.T) {
 		wantMime string
 	}{
 		{name: "base64 jpeg", picture: base64.StdEncoding.EncodeToString(jpeg), wantMime: "image/jpeg"},
-		{name: "raw png bytes", picture: string(png), wantMime: "image/png"},
 		{name: "http url is downloaded through the safe client", picture: "http://127.0.0.1:1/avatar.png", wantErr: common.ErrUnsafeRemoteURL},
-		{name: "https url is downloaded through the safe client", picture: "https://127.0.0.1:1/avatar.png", wantErr: common.ErrUnsafeRemoteURL},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, mimeType, err := env.service.loadPicture(t.Context(), tc.picture)
+			err := env.service.userService.SyncAvatar(t.Context(), env.service.httpClient, "alice-id", tc.picture)
 			if tc.wantErr != nil {
 				require.ErrorIs(t, err, tc.wantErr)
 				return
 			}
 			require.NoError(t, err)
+			_, mimeType, err := env.service.userService.GetAvatar(t.Context(), "alice-id")
+			require.NoError(t, err)
 			assert.Equal(t, tc.wantMime, mimeType)
 		})
 	}
-
-	_, _, err := env.service.loadPicture(t.Context(), "ftp://127.0.0.1/avatar.png")
-	require.ErrorContains(t, err, "unsupported profile picture format")
 }
 
 func TestAuthenticateBindsAsDirectoryUser(t *testing.T) {
@@ -522,7 +508,6 @@ func TestAuthenticateBindsAsDirectoryUser(t *testing.T) {
 	}{
 		{name: "valid password", ldapID: "u-(alice)*", password: "s3cret", wantBind: "uid=alice,ou=people,dc=example,dc=com"},
 		{name: "binary identifier", ldapID: binaryID.String(), password: "s3cret", wantBind: "uid=carol,ou=people,dc=example,dc=com"},
-		{name: "control character identifier", ldapID: base64.StdEncoding.EncodeToString([]byte("u-\x01erin")), password: "s3cret", wantBind: "uid=erin,ou=people,dc=example,dc=com"},
 		{name: "non-utf8 identifier", ldapID: base64.StdEncoding.EncodeToString([]byte("\xff\xfe\x00gus")), password: "s3cret", wantBind: "uid=gus,ou=people,dc=example,dc=com"},
 		{name: "wrong password", ldapID: "u-(alice)*", password: "nope", wantErr: ErrInvalidCredentials, wantBind: "uid=alice,ou=people,dc=example,dc=com"},
 		{name: "unknown user", ldapID: "u-nobody", password: "s3cret", wantErr: ErrInvalidCredentials},

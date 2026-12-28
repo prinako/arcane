@@ -3,6 +3,8 @@ package common
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/containerd/errdefs"
 
@@ -34,6 +36,7 @@ var (
 	ErrUnavailable                       = errors.New("kind: service unavailable")
 	ErrInsufficientStorage               = errors.New("kind: insufficient storage")
 	ErrFeatureDisabled                   = Classify(ErrForbidden, errors.New("feature disabled"))
+	ErrDotSegmentReference               = fmt.Errorf("reference must not contain '.' or '..' segments: %w", errdefs.ErrNotFound)
 	ErrInvalidToken                      = errors.New("invalid token")
 	ErrExpiredToken                      = errors.New("token expired")
 	ErrTokenVersionMismatch              = errors.New("token version mismatch")
@@ -55,8 +58,8 @@ var (
 	ErrApnsRelay                         = Classify(ErrUnavailable, errors.New("Push relay request failed"))
 	ErrApnsRepairRequired                = Classify(ErrConflict, errors.New("Legacy mobile push channel requires rotation: disable and re-enable mobile push, then pair devices again"))
 	ErrGlobalVariableConflict            = Classify(ErrConflict, errors.New("Global variable already exists"))
-	ErrGlobalVariableUnknownEnvironment  = Classify(ErrValidation, errors.New("One or more environments do not exist"))
-	ErrGlobalVariableScopeRequired       = Classify(ErrValidation, errors.New("At least one environment is required when a variable is not scoped to all environments"))
+	ErrGlobalVariableUnknownEnvironment  = Classify(ErrValidation, errors.New("One or more agents do not exist"))
+	ErrGlobalVariableScopeRequired       = Classify(ErrValidation, errors.New("At least one agent is required when a variable is not scoped to all agents"))
 	ErrGlobalVariableSecretValueRequired = Classify(ErrValidation, errors.New("A new value is required when making a secret variable readable"))
 	ErrImageUntagged                     = Classify(ErrBadRequest, errors.New("image has no tag; only tagged images can be patched"))
 	ErrImageLocalOnly                    = Classify(ErrBadRequest, errors.New("locally built image has no registry source to patch from; rebuild it to update its packages"))
@@ -77,7 +80,8 @@ var (
 	)
 	ErrInvalidBackupSelection                  = Classify(ErrBadRequest, errors.New("invalid backup file selection"))
 	ErrSwarmNotEnabled                         = Classify(ErrBadRequest, errors.New("Swarm mode is not enabled"))
-	ErrPodmanNotDetected                       = Classify(ErrBadRequest, errors.New("Podman was not detected on this environment"))
+	ErrSwarmLocked                             = Classify(ErrConflict, errors.New("the swarm on this node is locked; unlock it with its unlock key, or force the node to leave"))
+	ErrPodmanNotDetected                       = Classify(ErrBadRequest, errors.New("Podman was not detected on this agent"))
 	ErrPodmanAPIUnavailable                    = Classify(ErrUnavailable, errors.New("the Podman libpod API is unreachable"))
 	ErrDockerDiskUsageDisabled                 = Classify(ErrFeatureDisabled, errors.New("Docker disk usage is disabled (ARCANE_DOCKER_DISK_USAGE_ENABLED)"))
 	ErrContainerStatsDisabled                  = Classify(ErrFeatureDisabled, errors.New("container statistics are disabled (ARCANE_CONTAINER_STATS_ENABLED)"))
@@ -182,3 +186,13 @@ func (e *classified) Error() string { return e.err.Error() }
 func (e *classified) Unwrap() error { return e.err }
 
 func (e *classified) Is(target error) bool { return errors.Is(e.kind, target) }
+
+func HasDotSegment(value string) bool {
+	for segment := range strings.SplitSeq(value, "/") {
+		switch strings.TrimSpace(segment) {
+		case ".", "..":
+			return true
+		}
+	}
+	return false
+}

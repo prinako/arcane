@@ -1,11 +1,13 @@
 <script lang="ts" generics="T">
+	import { Checkbox } from '@getarcaneapp/ui/checkbox';
+	import { Label } from '@getarcaneapp/ui/label';
 	import type { Snippet } from 'svelte';
 
 	import ArcaneTablePagination from '#lib/components/arcane-table/arcane-table-pagination.svelte';
 	import SearchInput from '#lib/components/form/search-input.svelte';
 	import SelectWithLabel from '#lib/components/form/select-with-label.svelte';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
+	import { EmptyState } from '#lib/components/states/index.js';
+	import { FolderXIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -95,7 +97,9 @@
 	<div class="divide-y rounded-xl border">
 		{#each visible as item, index (item)}
 			{const id = $derived(`${uid}-${index}`)}
-			<div class="flex min-h-11 min-w-0 items-center gap-3 px-3 py-2 hover:bg-muted/40 has-[[data-state=checked]]:bg-primary/5">
+			<div
+				class="flex min-h-11 min-w-0 items-center gap-3 px-3 py-2 hover:bg-muted/40 has-[[data-state=checked]]:bg-primary/5"
+			>
 				<Checkbox
 					{id}
 					checked={selected(item)}
@@ -105,7 +109,7 @@
 				{@render row(item, id)}
 			</div>
 		{:else}
-			<p class="py-8 text-center text-sm text-muted-foreground">{m.common_no_results_found()}</p>
+			<EmptyState icon={FolderXIcon} title={m.common_no_results_found()} />
 		{/each}
 	</div>
 </div>

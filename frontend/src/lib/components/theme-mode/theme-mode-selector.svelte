@@ -1,11 +1,11 @@
 <script lang="ts">
+	import { cn } from '@getarcaneapp/ui/utils';
 	import { userPrefersMode, setMode } from 'mode-watcher';
 
 	import { SunIcon, MoonIcon, MonitorIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { userService } from '#lib/services/user-service.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
-	import { cn } from '#lib/utils.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
@@ -54,7 +54,9 @@
 			onclick={() => void selectMode(option.value)}
 			class={cn(
 				'inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
-				current === option.value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+				current === option.value
+					? 'bg-background text-foreground shadow-sm'
+					: 'text-muted-foreground hover:text-foreground'
 			)}
 		>
 			<Icon class="size-3.5" />

@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Badge } from '@getarcaneapp/ui/badge';
+
 	import { EditIcon, PlayIcon } from '#lib/icons/index.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import type { BackupManagementType, BackupStatus } from '#lib/types/backup.js';
+	import type { SystemBackupRun, SystemVolumeBackupHistoryEntry } from '#lib/types/api.js';
 	import type { BackupPolicy } from '#lib/types/ui/backup.js';
 	import {
 		backupDestinationFromFlags,
@@ -16,7 +17,7 @@
 	type CardPolicy = BackupPolicy & {
 		s3DestinationName?: string;
 		s3Bucket?: string;
-		lastRun?: { status: BackupStatus; createdAt: string };
+		lastRun?: { status: SystemBackupRun['status']; createdAt: string };
 	};
 
 	let {
@@ -30,7 +31,7 @@
 		running = false
 	}: {
 		policy: CardPolicy;
-		resourceType?: BackupManagementType;
+		resourceType?: SystemVolumeBackupHistoryEntry['type'];
 		showStopContainers?: boolean;
 		onEdit?: () => void;
 		editDisabled?: boolean;
@@ -52,7 +53,9 @@
 		{#if resourceType}
 			<Badge variant="purple">{backupManagementLabel(resourceType)}</Badge>
 		{/if}
-		<Badge variant="blue">{backupDestinationLabel(backupDestinationFromFlags(policy.localEnabled, policy.s3Enabled))}</Badge>
+		<Badge variant="blue">
+			{backupDestinationLabel(backupDestinationFromFlags(policy.localEnabled, policy.s3Enabled))}
+		</Badge>
 		{#if onRun}
 			<ArcaneButton
 				action="start"

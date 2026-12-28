@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -545,8 +546,12 @@ func cloneNotificationConfig(localConfig database.JSON) database.JSON {
 }
 
 func (s *NotificationService) DeleteSettings(ctx context.Context, provider notifications.NotificationProvider) error {
-	if err := s.db.WithContext(ctx).Where("provider = ?", provider).Delete(&NotificationSettings{}).Error; err != nil {
-		return fmt.Errorf("failed to delete notification settings: %w", err)
+	result := s.db.WithContext(ctx).Where("provider = ?", provider).Delete(&NotificationSettings{})
+	if result.Error != nil {
+		return fmt.Errorf("failed to delete notification settings: %w", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return common.Classify(common.ErrNotFound, fmt.Errorf("no notification settings are saved for %s", provider))
 	}
 	return nil
 }
@@ -583,6 +588,7 @@ func (s *NotificationService) send(
 		span.End()
 	}()
 
+	content.AppURL = s.config.GetAppURL()
 	handled, err = notifications.Deliver(ctx, setting.Provider, setting.Config, content)
 	if handled {
 		outcomeAttr := attribute.String("arcane.notification.outcome", kit.Ternary(err == nil, "success", "failure"))
@@ -690,7 +696,7 @@ func (s *NotificationService) notifyEnabledProviders(
 	// A queued push counts as a delivery, so push-only setups still mark
 	// updates notified instead of re-sending them on every poll.
 	if sendPush {
-		enqueued, enqueueErr := s.apnsSvc.Enqueue(ctx, target.EnvironmentID, target.EnvironmentName, eventType, logRef, metadata)
+		enqueued, enqueueErr := s.apnsSvc.Enqueue(context.WithoutCancel(ctx), target.EnvironmentID, target.EnvironmentName, eventType, logRef, metadata)
 		if enqueueErr != nil {
 			slog.WarnContext(ctx, "Failed to enqueue mobile push notification", "error", enqueueErr)
 			if progress != nil {
@@ -756,34 +762,6 @@ func (s *NotificationService) sendBatchContainerUpdateNotificationForTarget(ctx 
 	content.Vars = notifications.EventVars(target.EnvironmentName, target.EnvironmentID, notifications.NotificationEventContainerUpdate)
 	logRef := strings.Join(containerNames, ", ")
 	return s.notifyEnabledProviders(ctx, target, notifications.NotificationEventContainerUpdate, logRef, metadata, content, nil)
-}
-
-// Zero means no provider has this event enabled, so callers must not mark the update notified.
-func (s *NotificationService) SendImageUpdateNotification(ctx context.Context, imageRef string, updateInfo *types.ImageUpdateResponse, eventType notifications.NotificationEventType) (int, error) {
-	if updateInfo == nil {
-		return 0, errors.New("updateInfo is required")
-	}
-
-	if s.config.AgentEnabled {
-		dispatchResponse, err := s.dispatchNotificationToManager(ctx, types.NotificationDispatchRequest{
-			Kind: types.NotificationDispatchKindImageUpdate,
-			ImageUpdate: &types.NotificationDispatchImageUpdate{
-				ImageRef:   imageRef,
-				UpdateInfo: *updateInfo,
-			},
-		})
-		if err != nil {
-			return 0, err
-		}
-		return dispatchResponse.Delivered, nil
-	}
-
-	target, err := s.ResolveNotificationTarget(ctx, "")
-	if err != nil {
-		return 0, err
-	}
-
-	return s.sendImageUpdateNotificationForTarget(ctx, target, imageRef, updateInfo, eventType)
 }
 
 func (s *NotificationService) sendImageUpdateNotificationForTarget(
@@ -1150,6 +1128,9 @@ func (s *NotificationService) TestNotification(ctx context.Context, provider not
 	handled, sendErr := s.send(ctx, target, testEventType, setting, content)
 	if !handled {
 		return "", fmt.Errorf("unknown provider: %s", provider)
+	}
+	if sendErr != nil && !errors.Is(sendErr, common.ErrValidation) {
+		return "", common.NewAPIError(sendErr.Error(), common.APIErrorCodeInternalServerError, http.StatusBadGateway)
 	}
 	return warning, sendErr
 }
