@@ -1,6 +1,5 @@
-import type { AccessSurface, PermissionsManifest } from '#lib/types/role.js';
-import { GLOBAL_SCOPE, SUDO_PERMISSION } from '#lib/types/role.js';
-import type { User } from '#lib/types/user.js';
+import type { AccessSurface, PermissionsManifest, User } from '#lib/types/api.js';
+import { GLOBAL_SCOPE, SUDO_PERMISSION } from '#lib/types/ui/role.js';
 
 type SurfaceIndex = Map<string, AccessSurface>;
 
@@ -72,7 +71,9 @@ function canReachSurface(
 
 	if (surface.accessMode === 'any-child') {
 		visiting.add(surfaceId);
-		const reachable = (surface.children ?? []).some((childId) => canReachSurface(surfaces, childId, user, envId, visiting));
+		const reachable = (surface.children ?? []).some((childId) =>
+			canReachSurface(surfaces, childId, user, envId, visiting)
+		);
 		visiting.delete(surfaceId);
 		return reachable;
 	}

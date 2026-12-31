@@ -1,16 +1,23 @@
 <script lang="ts">
+	import type { ResolvedPathname } from '$app/types';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as ArcaneTooltip from '@getarcaneapp/ui/arcane-tooltip';
+	import * as ButtonGroup from '@getarcaneapp/ui/button-group';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
 	import { mergeProps } from 'bits-ui';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import * as ArcaneTooltip from '#lib/components/arcane-tooltip/index.js';
 	import IfPermitted from '#lib/components/if-permitted.svelte';
-	import * as ButtonGroup from '#lib/components/ui/button-group/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import { TerminalIcon, TemplateIcon, AddIcon, ArrowDownIcon as ChevronDown, GitBranchIcon } from '#lib/icons/index.js';
+	import {
+		TerminalIcon,
+		TemplateIcon,
+		AddIcon,
+		ArrowDownIcon as ChevronDown,
+		GitBranchIcon
+	} from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { templateBtnClass } from '#lib/utils/compose-flow.js';
-	import type { ShortcutKey } from '#lib/utils/navigation.js';
+	import { clickOnShortcut, type ShortcutKey } from '#lib/utils/navigation.js';
 
 	interface Props {
 		tooltipOpen: boolean | undefined;
@@ -28,7 +35,7 @@
 		showUseTemplate?: boolean;
 		templateOpen: boolean;
 		converterOpen: boolean;
-		onFromGit: () => void | Promise<void>;
+		fromGitHref: ResolvedPathname;
 
 		createTemplateDisabled: boolean;
 		createTemplateLoading: boolean;
@@ -50,7 +57,7 @@
 		showUseTemplate = true,
 		templateOpen = $bindable(),
 		converterOpen = $bindable(),
-		onFromGit,
+		fromGitHref,
 		createTemplateDisabled,
 		createTemplateLoading,
 		onCreateTemplate,
@@ -84,7 +91,7 @@
 						loading={createLoading}
 						customLabel={createLabel}
 						loadingLabel={createLoadingLabel}
-						shortcut={createShortcut}
+						{@attach createShortcut && clickOnShortcut(createShortcut)}
 					/>
 				{/snippet}
 			</ArcaneTooltip.Trigger>
@@ -124,7 +131,7 @@
 					<TerminalIcon class="size-4" />
 					{m.compose_convert_from_docker_run()}
 				</DropdownMenu.Item>
-				<DropdownMenu.Item onclick={onFromGit}>
+				<DropdownMenu.Item href={fromGitHref}>
 					<GitBranchIcon class="size-4" />
 					{m.git_from_git_repo()}
 				</DropdownMenu.Item>

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
@@ -7,17 +9,18 @@
 	import { UniversalMobileCard } from '#lib/components/arcane-table/index.js';
 	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { ShieldAlertIcon, TrashIcon, EditIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { oidcMappingService } from '#lib/services/oidc-mapping-service.js';
-	import type { Paginated } from '#lib/types/base.js';
-	import type { Environment } from '#lib/types/environment.js';
-	import type { OidcRoleMapping, Role } from '#lib/types/role.js';
-	import { BUILT_IN_ROLE_ADMIN, BUILT_IN_ROLE_EDITOR, BUILT_IN_ROLE_DEPLOYER, BUILT_IN_ROLE_VIEWER } from '#lib/types/role.js';
-	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
+	import type { Environment, OidcRoleMapping, Role } from '#lib/types/api.js';
+	import type { Paginated, SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
+	import {
+		BUILT_IN_ROLE_ADMIN,
+		BUILT_IN_ROLE_DEPLOYER,
+		BUILT_IN_ROLE_EDITOR,
+		BUILT_IN_ROLE_VIEWER
+	} from '#lib/types/ui/role.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
@@ -94,16 +97,17 @@
 			totalPages: 1,
 			totalItems: mappings.length,
 			currentPage: 1,
-			itemsPerPage: Math.max(mappings.length, 1)
+			itemsPerPage: Math.max(mappings.length, 1),
+			hasNextPage: false
 		}
 	}));
 
-	let requestOptions = $state<SearchPaginationSortRequest>({
+	let requestOptions = $state.raw<SearchPaginationSortRequest>({
 		pagination: { page: 1, limit: 1000 },
 		sort: { column: 'claimValue', direction: 'asc' }
 	});
 
-	let selectedIds = $state<string[]>([]);
+	let selectedIds = $state.raw<string[]>([]);
 
 	async function handleDeleteMapping(mapping: OidcRoleMapping) {
 		const safeClaim = mapping.claimValue?.trim() || m.common_unknown();
@@ -152,7 +156,7 @@
 		{ id: 'environmentId', label: m.resource_environment_cap(), defaultVisible: true }
 	];
 
-	let mobileFieldVisibility = $state<Record<string, boolean>>({});
+	let mobileFieldVisibility = $state.raw<Record<string, boolean>>({});
 </script>
 
 {#snippet ClaimCell({ item }: { item: OidcRoleMapping })}

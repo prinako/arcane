@@ -1,28 +1,35 @@
 import { m } from '#lib/paraglide/messages.js';
-import type { Paginated, MessageResponse } from '#lib/types/base.js';
-import type { ContainerRegistryCredential } from '#lib/types/containerregistry.js';
 import type {
-	ImageListResponse,
-	ImageBuildRequest,
+	BuildRequest,
+	ContainerRegistryCredential,
+	DecidePatchDeploymentAction,
+	ImageAttestationList,
+	ImageBuildRecord,
 	ImageDetailSummary,
+	ImageHistoryItem,
+	ImageListResponse,
 	ImageLoadResult,
 	ImagePruneReport,
-	ImageUsageCounts,
-	ImageBuildRecord,
-	ImageAttestationList,
 	ImageReleaseNotes,
-	ImageHistoryItem,
 	ImageSearchResult,
-	ImageTagRequest
-} from '#lib/types/image.js';
-import type { PatchDecision, PatchDeployment, PatchOptions, PatchRecord, PatchTarget } from '#lib/types/imagepatch.js';
-import type { ImageUpdateResponse } from '#lib/types/imageupdate.js';
-import type { OperationStreamFrame } from '#lib/types/stream.js';
-import type { PruneImagesOptions } from '#lib/types/system.js';
+	ImageTagRequest,
+	ImageUpdateResponse,
+	ImageUsageCounts,
+	MessageResponse,
+	PaginatedImageBuildRecord,
+	PaginatedPatchTarget,
+	PatchDeployment,
+	PatchOptions,
+	PatchRecord,
+	PruneImagesOptions,
+	UpdaterOptions,
+	UpdaterOverview,
+	UpdaterResult
+} from '#lib/types/api.js';
 import type { ImageAttestationRequestOptions, ImagePullResult } from '#lib/types/ui/image.js';
 import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
+import type { OperationStreamFrame } from '#lib/types/ui/stream.js';
 import type { UploadProgressCallback } from '#lib/types/ui/upload.js';
-import type { UpdaterOptions, UpdaterOverview, UpdaterResult } from '#lib/types/updater.js';
 import { readNdjsonStream } from '#lib/utils/streaming.js';
 import { transformPaginationParams } from '#lib/utils/tables.js';
 import { tryCatch } from '#lib/utils/try-catch.js';
@@ -85,7 +92,9 @@ class ImageService extends BaseAPIService {
 	}
 
 	async tagImage(imageId: string, request: ImageTagRequest, environmentId: string): Promise<MessageResponse> {
-		return this.handleResponse(this.api.post(`/agents/${environmentId}/images/${encodeURIComponent(imageId)}/tag`, request));
+		return this.handleResponse(
+			this.api.post(`/agents/${environmentId}/images/${encodeURIComponent(imageId)}/tag`, request)
+		);
 	}
 
 	async getImageHistory(imageId: string, environmentId: string): Promise<ImageHistoryItem[]> {
@@ -113,7 +122,9 @@ class ImageService extends BaseAPIService {
 		await readNdjsonStream(body, (parsed: OperationStreamFrame) => {
 			onLine?.(parsed);
 			if (parsed?.error) {
-				throw new Error(typeof parsed.error === 'string' ? parsed.error : parsed.error.message || m.images_pull_stream_failed());
+				throw new Error(
+					typeof parsed.error === 'string' ? parsed.error : parsed.error.message || m.images_pull_stream_failed()
+				);
 			}
 			// The terminal frame marks success; don't wait on the network EOF.
 			return parsed?.done === true;
@@ -141,7 +152,11 @@ class ImageService extends BaseAPIService {
 		return pulled.data;
 	}
 
-	async buildImageStream(request: ImageBuildRequest, environmentId: string, onLine: (line: string) => boolean): Promise<void> {
+	async buildImageStream(
+		request: BuildRequest,
+		environmentId: string,
+		onLine: (line: string) => boolean
+	): Promise<void> {
 		const body = await this.postStream(`/api/agents/${environmentId}/images/build`, request, (status) =>
 			m.build_request_failed_http({ status })
 		);
@@ -202,7 +217,11 @@ class ImageService extends BaseAPIService {
 		return this.handleResponse(this.api.delete(`/agents/${environmentId}/images/${imageId}`, { params: options }));
 	}
 
-	async pruneImages(options: PruneImagesOptions, environmentId: string, config?: APIRequestConfig): Promise<ImagePruneReport> {
+	async pruneImages(
+		options: PruneImagesOptions,
+		environmentId: string,
+		config?: APIRequestConfig
+	): Promise<ImagePruneReport> {
 		return this.handleResponse(this.api.post(`/agents/${environmentId}/images/prune`, options, config));
 	}
 
@@ -210,7 +229,11 @@ class ImageService extends BaseAPIService {
 		return this.handleResponse(this.api.get(`/agents/${environmentId}/updater/patches`));
 	}
 
-	async decidePatchDeployment(environmentId: string, deploymentId: string, action: PatchDecision): Promise<void> {
+	async decidePatchDeployment(
+		environmentId: string,
+		deploymentId: string,
+		action: DecidePatchDeploymentAction
+	): Promise<void> {
 		await this.api.post(`/agents/${environmentId}/updater/patches/${encodeURIComponent(deploymentId)}`, undefined, {
 			params: { action },
 			timeout: 300_000
@@ -227,9 +250,9 @@ class ImageService extends BaseAPIService {
 		options: SearchPaginationSortRequest | undefined,
 		environmentId: string,
 		config?: APIRequestConfig
-	): Promise<Paginated<PatchTarget>> {
+	): Promise<PaginatedPatchTarget> {
 		const params = transformPaginationParams(options);
-		const res = await this.api.get<Paginated<PatchTarget>>(`/agents/${environmentId}/images/patches/targets`, {
+		const res = await this.api.get<PaginatedPatchTarget>(`/agents/${environmentId}/images/patches/targets`, {
 			...config,
 			params
 		});
@@ -261,7 +284,9 @@ class ImageService extends BaseAPIService {
 	}
 
 	async getUpdaterOverview(environmentId: string, days: number, config?: APIRequestConfig): Promise<UpdaterOverview> {
-		return this.handleResponse(this.api.get(`/agents/${environmentId}/updater/overview`, { ...config, params: { days } }));
+		return this.handleResponse(
+			this.api.get(`/agents/${environmentId}/updater/overview`, { ...config, params: { days } })
+		);
 	}
 
 	async uploadImage(file: File, environmentId: string, onProgress?: UploadProgressCallback): Promise<ImageLoadResult> {
@@ -273,9 +298,12 @@ class ImageService extends BaseAPIService {
 		options: SearchPaginationSortRequest | undefined,
 		environmentId: string,
 		config?: APIRequestConfig
-	): Promise<Paginated<ImageBuildRecord>> {
+	): Promise<PaginatedImageBuildRecord> {
 		const params = transformPaginationParams(options);
-		const res = await this.api.get<Paginated<ImageBuildRecord>>(`/agents/${environmentId}/images/builds`, { ...config, params });
+		const res = await this.api.get<PaginatedImageBuildRecord>(`/agents/${environmentId}/images/builds`, {
+			...config,
+			params
+		});
 		return res.data;
 	}
 

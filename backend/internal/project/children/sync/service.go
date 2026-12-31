@@ -24,6 +24,8 @@ type (
 		ComposeContent      *string
 		EnvContent          *string
 		OverrideContent     *string
+		SyncEnvContent      *string
+		AppliedSyncEnv      *string
 		ProjectPath         string
 		ProjectName         string
 		ProjectsDirectory   string
@@ -72,7 +74,7 @@ func persistEffectiveEnvContent(ctx context.Context, req ProjectFilesUpdate) err
 	if req.BeforeEnvWrite != nil {
 		paths := []string{projects.EffectiveEnvFileName}
 		if state.HasGitSource || state.HasOverride {
-			paths = append(paths, projects.OverrideEnvFileName)
+			paths = append(paths, projects.GitSourceEnvFileName, projects.OverrideEnvFileName)
 		}
 		if checkErr := req.BeforeEnvWrite(paths...); checkErr != nil {
 			return checkErr
@@ -85,6 +87,11 @@ func persistEffectiveEnvContent(ctx context.Context, req ProjectFilesUpdate) err
 			}
 		}
 		return projects.WriteManagedEnvFile(ctx, projectsDirectory, projectPath, projects.EffectiveEnvFileName, state.EffectiveUnreadable, envContent)
+	}
+
+	storedGitContent := state.GitContent
+	if dropErr := state.DropRemovedSyncEnv(req.SyncEnvContent, req.AppliedSyncEnv, envContent); dropErr != nil {
+		return fmt.Errorf("drop removed sync variables: %w", dropErr)
 	}
 
 	overrideContent, err := projects.BuildOverrideEnvContent(state.GitContent, envContent)
@@ -106,6 +113,11 @@ func persistEffectiveEnvContent(ctx context.Context, req ProjectFilesUpdate) err
 		effectiveContent,
 	); writeManagedEnvFileErr != nil {
 		return writeManagedEnvFileErr
+	}
+	if state.GitContent != storedGitContent {
+		if writeGitEnvErr := projects.WriteManagedEnvFile(ctx, projectsDirectory, projectPath, projects.GitSourceEnvFileName, state.GitSourceUnreadable, state.GitContent); writeGitEnvErr != nil {
+			return writeGitEnvErr
+		}
 	}
 
 	return projects.WriteManagedEnvFile(ctx, projectsDirectory, projectPath, projects.OverrideEnvFileName, state.OverrideUnreadable, overrideContent)
@@ -131,7 +143,7 @@ func effectiveEnvContentForUpdate(ctx context.Context, projectPath string, envCo
 	}
 
 	// A sync without git env content resolves exactly the stored effective content.
-	update, err := PrepareGitSyncEnvUpdate(ctx, projectPath, nil)
+	update, err := PrepareGitSyncEnvUpdate(ctx, projectPath, nil, false)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +257,7 @@ func PersistUpdatedProjectFiles(ctx context.Context, req ProjectFilesUpdate) err
 	return nil
 }
 
-func PrepareGitSyncEnvUpdate(ctx context.Context, projectPath string, gitEnvContent *string) (GitSyncEnvUpdate, error) {
+func PrepareGitSyncEnvUpdate(ctx context.Context, projectPath string, gitEnvContent *string, keepLocal bool) (GitSyncEnvUpdate, error) {
 	state, err := projects.ReadProjectEnvState(ctx, projectPath)
 	if err != nil {
 		return GitSyncEnvUpdate{}, fmt.Errorf("read project env state: %w", err)
@@ -267,7 +279,7 @@ func PrepareGitSyncEnvUpdate(ctx context.Context, projectPath string, gitEnvCont
 		case state.HasGitSource:
 			content, buildErr := projects.BuildOverrideEnvContent(state.GitContent, state.OverrideContent)
 			return content, kit.Ternary(buildErr == nil, nil, fmt.Errorf("build override env content: %w", buildErr))
-		case state.HasOverride:
+		case state.HasOverride || keepLocal:
 			storedContent, resolveErr := ResolveStoredEffectiveEnvContent(state)
 			if resolveErr != nil {
 				return "", resolveErr
@@ -331,8 +343,8 @@ func PersistGitSyncEnvFiles(ctx context.Context, projectPath, projectsDirectory 
 	return projects.WriteManagedEnvFile(ctx, projectsDirectory, projectPath, projects.OverrideEnvFileName, update.State.OverrideUnreadable, update.overrideContent)
 }
 
-func ApplyGitSyncEnv(ctx context.Context, projectPath, projectsDirectory string, gitEnvContent *string) (before, after string, err error) {
-	update, err := PrepareGitSyncEnvUpdate(ctx, projectPath, gitEnvContent)
+func ApplyGitSyncEnv(ctx context.Context, projectPath, projectsDirectory string, gitEnvContent *string, keepLocal bool) (before, after string, err error) {
+	update, err := PrepareGitSyncEnvUpdate(ctx, projectPath, gitEnvContent, keepLocal)
 	if err != nil {
 		return "", "", fmt.Errorf("failed to resolve git env state: %w", err)
 	}
@@ -354,7 +366,7 @@ func LoadComposeMetadata(
 	if err != nil {
 		return types.ComposeIdentity{ResolvedProjectName: normName}, err
 	}
-	fingerprint := fmt.Sprintf("%q|%q|%q|%t|%#v", composeFile, normName, projectsDirectory, autoInjectEnv, pathMapper)
+	fingerprint := fmt.Sprintf("%q|%q|%q|%t|%#v|%v", composeFile, normName, projectsDirectory, autoInjectEnv, pathMapper, ctx.Value(projects.GitCommitKey{}))
 	if cached, ok := cache.Get(ctx, dirPath, fingerprint); ok {
 		return cached, nil
 	}

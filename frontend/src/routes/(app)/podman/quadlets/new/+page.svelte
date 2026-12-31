@@ -1,23 +1,25 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Input } from '@getarcaneapp/ui/input';
+	import { Label } from '@getarcaneapp/ui/label';
+	import * as Select from '@getarcaneapp/ui/select';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
+	import { z } from 'zod/v4';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import { analyzeQuadlet } from '#lib/components/code-editor/analysis/quadlet.js';
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
 	import EnvironmentDestinationSelect from '#lib/components/form/environment-destination-select.svelte';
 	import EmptyState from '#lib/components/states/empty-state.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
-	import * as Select from '#lib/components/ui/select/index.js';
 	import { useUnsavedChangesGuard } from '#lib/hooks/use-unsaved-changes-guard.svelte.js';
 	import { ArrowLeftIcon, FileTextIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { podmanService } from '#lib/services/podman-service.js';
-	import { PODMAN_QUADLET_TYPES, type QuadletType } from '#lib/types/podman.js';
+	import type { QuadletDetail } from '#lib/types/api.js';
+	import { PODMAN_QUADLET_TYPES } from '#lib/types/ui/podman.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { destinationEnvironmentId } from '#lib/utils/environments.js';
@@ -35,7 +37,7 @@
 	let { data } = $props();
 	const queryClient = useQueryClient();
 
-	const templates: Record<QuadletType, string> = {
+	const templates: Record<QuadletDetail['type'], string> = {
 		container: '[Unit]\nDescription=\n\n[Container]\nImage=\n\n[Install]\nWantedBy=default.target\n',
 		pod: '[Pod]\nPodName=\n',
 		kube: '[Kube]\nYaml=\n\n[Install]\nWantedBy=default.target\n',
@@ -46,7 +48,7 @@
 		artifact: '[Artifact]\nArtifact=\n'
 	};
 
-	const examples: Record<Exclude<QuadletType, 'container'>, string> = {
+	const examples: Record<Exclude<QuadletDetail['type'], 'container'>, string> = {
 		pod: '[Pod]\nPodName=web\nPublishPort=8080:80\n\n[Install]\nWantedBy=default.target\n',
 		kube: '[Kube]\nYaml=./web.yaml\n\n[Install]\nWantedBy=default.target\n',
 		network: '[Network]\nNetworkName=web\nDriver=bridge\n',
@@ -60,7 +62,9 @@
 	const quadletEnvironments = $derived(
 		shownPodmanEnvironments(data.podmanStatuses, 'podman-quadlets:create', (status) => status.quadletsSupported)
 	);
-	const installEnvironments = $derived(quadletEnvironments.filter((env) => hasPermission('podman-quadlets:create', env.id)));
+	const installEnvironments = $derived(
+		quadletEnvironments.filter((env) => hasPermission('podman-quadlets:create', env.id))
+	);
 	let picked = $state('');
 	const environmentId = $derived(destinationEnvironmentId(picked, 'podman-quadlets:create', installEnvironments));
 	const status = $derived(data.podmanStatuses[environmentId]);
@@ -68,13 +72,15 @@
 
 	let baseName = $state('');
 	let nameInputRef = $state<HTMLInputElement | null>(null);
-	let quadletType = $state<QuadletType>('container');
+	let quadletType = $state<QuadletDetail['type']>('container');
 	let content = $state(templates.container);
 	let app = $state('');
 	let submitting = $state(false);
 	let setupOpen = $state(false);
 	const canStart = $derived(
-		status?.systemdAvailable && hasPermission(quadletActionPermissions.start, environmentId) && !baseName.trim().endsWith('@')
+		status?.systemdAvailable &&
+			hasPermission(quadletActionPermissions.start, environmentId) &&
+			!baseName.trim().endsWith('@')
 	);
 	const workspace = createQuadletWorkspace();
 	const leaveGuard = useUnsavedChangesGuard(
@@ -83,11 +89,21 @@
 
 	const fileName = $derived(`${baseName.trim()}.${quadletType}`);
 	const analysis = $derived(analyzeQuadlet(content, quadletType));
+	const installSchema = z.object({
+		name: z
+			.string()
+			.trim()
+			.min(1, { error: () => m.name_before_install() }),
+		content: z.string().refine((value) => value.trim() !== '', { error: () => m.common_required() }),
+		app: z.string().trim()
+	});
+	const validation = $derived(installSchema.safeParse({ name: baseName, content, app }));
+	const nameError = $derived(validation.error?.issues.find((issue) => issue.path[0] === 'name')?.message);
 	const canSubmit = $derived(
-		!!baseName.trim() && !!content.trim() && !submitting && !analysis.diagnostics.some((issue) => issue.severity === 'error')
+		validation.success && !submitting && !analysis.diagnostics.some((issue) => issue.severity === 'error')
 	);
 
-	function replaceDraft(next: QuadletType, draft: string, companion?: { name: string; content: string }) {
+	function replaceDraft(next: QuadletDetail['type'], draft: string, companion?: { name: string; content: string }) {
 		function apply() {
 			quadletType = next;
 			content = draft;
@@ -102,7 +118,7 @@
 		openConfirmDialog({
 			title: m.replace_draft(),
 			message: m.replace_draft_description(),
-			confirm: { label: m.replace(), destructive: true, action: async () => apply() }
+			confirm: { label: m.replace(), destructive: true, button: 'confirm', action: async () => apply() }
 		});
 	}
 	function loadExample() {
@@ -114,7 +130,8 @@
 				content:
 					'apiVersion: v1\nkind: Pod\nmetadata:\n  name: web\nspec:\n  containers:\n    - name: web\n      image: docker.io/library/nginx:alpine\n'
 			};
-		if (quadletType === 'build') companion = { name: 'Containerfile', content: 'FROM docker.io/library/nginx:alpine\n' };
+		if (quadletType === 'build')
+			companion = { name: 'Containerfile', content: 'FROM docker.io/library/nginx:alpine\n' };
 		replaceDraft(quadletType, examples[quadletType], companion);
 	}
 
@@ -124,6 +141,8 @@
 	}
 
 	async function handleSubmit(start: boolean) {
+		if (!validation.success) return;
+		const values = validation.data;
 		const installEnvironmentId = environmentId;
 		const installFileName = fileName;
 		const extraFiles = quadletWorkspaceFiles(workspace);
@@ -133,9 +152,9 @@
 				podmanService.installQuadlet(
 					{
 						name: installFileName,
-						content,
+						content: values.content,
 						extraFiles: extraFiles.length > 0 ? extraFiles : undefined,
-						app: appsSupported && app.trim() ? app.trim() : undefined
+						app: (appsSupported && values.app) || undefined
 					},
 					installEnvironmentId
 				)
@@ -190,7 +209,7 @@
 				<ArcaneButton
 					action="base"
 					tone="ghost"
-					href="/podman/quadlets"
+					href={resolve('/(app)/podman/quadlets')}
 					class="gap-2 bg-transparent"
 					icon={ArrowLeftIcon}
 					customLabel={m.common_back()}
@@ -201,7 +220,7 @@
 						{@render nameField('inline')}
 					</div>
 				{:else}
-					<h1 class="text-base font-semibold">{m.podman_quadlet_install()}</h1>
+					<h1 class="text-sm font-semibold">{m.podman_quadlet_install()}</h1>
 				{/if}
 			</div>
 
@@ -221,13 +240,15 @@
 							loading={submitting}
 							disabled={!canSubmit}
 						/>
-						{#if canStart}<ArcaneButton
+						{#if canStart}
+							<ArcaneButton
 								action="start"
 								tone="outline"
 								customLabel={m.install_and_start()}
 								disabled={!canSubmit}
 								onclick={() => handleSubmit(true)}
-							/>{/if}
+							/>
+						{/if}
 					{/if}
 				</div>
 			{/if}
@@ -239,7 +260,9 @@
 			<EmptyState
 				icon={FileTextIcon}
 				title={m.common_unavailable()}
-				description={podmanEnvironments.length === 0 ? m.podman_environments_unavailable() : m.podman_quadlets_unsupported()}
+				description={
+					podmanEnvironments.length === 0 ? m.podman_environments_unavailable() : m.podman_quadlets_unsupported()
+				}
 			/>
 		</div>
 	{:else}
@@ -268,7 +291,6 @@
 							<ArcaneButton
 								action="base"
 								tone="outline"
-								size="sm"
 								customLabel={m.guided_setup()}
 								disabled={submitting}
 								onclick={() => (setupOpen = true)}
@@ -283,13 +305,12 @@
 							<ArcaneButton
 								action="base"
 								tone="outline"
-								size="sm"
 								customLabel={m.common_use_template()}
 								disabled={submitting}
 								onclick={loadExample}
 							/>
 						{/if}
-						{#if !baseName.trim()}<span class="text-xs text-muted-foreground">{m.name_before_install()}</span>{/if}
+						{#if nameError}<span class="text-xs text-muted-foreground">{nameError}</span>{/if}
 						{#if appsSupported}
 							<div class="flex items-center gap-2">
 								<Label for="quadlet-app" weight="normal" class="shrink-0" title={m.podman_quadlet_app_description()}>

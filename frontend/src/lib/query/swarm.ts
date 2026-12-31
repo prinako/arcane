@@ -7,10 +7,9 @@ import {
 } from '#lib/components/swarm/swarm-environments.js';
 import { queryKeys } from '#lib/query/query-keys.js';
 import { swarmService } from '#lib/services/swarm-service.js';
-import type { EnvironmentRef } from '#lib/stores/environment.store.svelte.js';
+import type { EnvironmentRef, User } from '#lib/types/api.js';
 import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 import type { SwarmKvKind } from '#lib/types/ui/swarm.js';
-import type { User } from '#lib/types/user.js';
 import {
 	fetchAcrossEnvironments,
 	readEachEnvironment,
@@ -48,7 +47,11 @@ export function swarmServiceListQuery(swarm: SwarmEnvironments, requestOptions: 
 	});
 }
 
-export function swarmTaskListQuery(swarm: SwarmEnvironments, nodeId: string, requestOptions: SearchPaginationSortRequest) {
+export function swarmTaskListQuery(
+	swarm: SwarmEnvironments,
+	nodeId: string,
+	requestOptions: SearchPaginationSortRequest
+) {
 	return queryOptions({
 		queryKey: queryKeys.swarm.tasks(swarm.scope, nodeId, requestOptions),
 		queryFn: async () =>
@@ -78,11 +81,18 @@ export function swarmStackListQuery(swarm: SwarmEnvironments, requestOptions: Se
 export function invalidateSwarmStackLists(queryClient: QueryClient, environmentId: string) {
 	return queryClient.invalidateQueries({
 		predicate: ({ queryKey: [domain, scope, resource] }) =>
-			domain === 'swarm' && resource === 'stacks' && typeof scope === 'string' && scope.split(',').includes(environmentId)
+			domain === 'swarm' &&
+			resource === 'stacks' &&
+			typeof scope === 'string' &&
+			scope.split(',').includes(environmentId)
 	});
 }
 
-export function swarmKvListQuery(swarm: SwarmEnvironments, kind: SwarmKvKind, requestOptions: SearchPaginationSortRequest) {
+export function swarmKvListQuery(
+	swarm: SwarmEnvironments,
+	kind: SwarmKvKind,
+	requestOptions: SearchPaginationSortRequest
+) {
 	return queryOptions({
 		queryKey: queryKeys.swarm[kind](swarm.scope, requestOptions),
 		queryFn: async () =>
@@ -130,7 +140,11 @@ export function swarmStackServiceListQuery(
 	});
 }
 
-export function swarmStackTaskListQuery(environment: EnvironmentRef, name: string, requestOptions: SearchPaginationSortRequest) {
+export function swarmStackTaskListQuery(
+	environment: EnvironmentRef,
+	name: string,
+	requestOptions: SearchPaginationSortRequest
+) {
 	return queryOptions({
 		queryKey: queryKeys.swarm.stackTasks(environment.id, name, requestOptions),
 		queryFn: () =>
@@ -153,7 +167,8 @@ export function swarmStatusQuery(environments: EnvironmentRef[]) {
 		queryKey: queryKeys.swarm.status(environments.map((environment) => environment.id).join(',')),
 		queryFn: () =>
 			sumAcrossEnvironments(environments, (scope, config) => swarmService.getSwarmStatus(scope, config), {
-				enabled: false
+				enabled: false,
+				locked: false
 			})
 	});
 }
@@ -179,7 +194,10 @@ export function swarmUnlockKeyQuery(environmentId: string) {
 	});
 }
 
-export function swarmJoinCandidatesQuery(environmentId: string | undefined, user: Pick<User, 'id' | 'permissionsByEnv'> | null) {
+export function swarmJoinCandidatesQuery(
+	environmentId: string | undefined,
+	user: Pick<User, 'id' | 'permissionsByEnv'> | null
+) {
 	return queryOptions({
 		queryKey: queryKeys.swarm.joinCandidates(environmentId ?? null, user),
 		queryFn: () => swarmService.getSwarmJoinCandidates(environmentId ?? '')

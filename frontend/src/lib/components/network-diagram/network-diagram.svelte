@@ -1,7 +1,10 @@
 <script lang="ts">
-	import { browser } from '$app/env';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
+	import { cn } from '@getarcaneapp/ui/utils';
 	import {
 		Background,
 		BackgroundVariant,
@@ -14,16 +17,11 @@
 		type XYPosition
 	} from '@xyflow/svelte';
 	import { mode } from 'mode-watcher';
-	import { onMount } from 'svelte';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import RetryBoundary from '#lib/components/retry-boundary.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { EyeOnIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { NetworkTopologyEdge } from '#lib/types/network.js';
-	import { cn } from '#lib/utils.js';
+	import type { NetworkTopologyEdge } from '#lib/types/api.js';
 	import { userPreferenceState } from '#lib/utils/user-preferences.js';
 
 	import type { EnvironmentTopology } from './topology.js';
@@ -44,12 +42,6 @@
 		const prefix = `${node.environmentId}/`;
 		return node.id.startsWith(prefix) ? node.id.slice(prefix.length) : node.id;
 	}
-
-	let isReady = $state(false);
-
-	onMount(() => {
-		isReady = true;
-	});
 
 	type DiagramNodeData = {
 		resourceId: string;
@@ -82,12 +74,16 @@
 			.filter((node) => node.type === 'network' && node.metadata.isDefault)
 			.sort((left, right) => left.name.localeCompare(right.name))
 	);
-	const visibleDefaultsCount = $derived(presentDefaults.filter((node) => visibleDefaults.current[node.id] !== false).length);
+	const visibleDefaultsCount = $derived(
+		presentDefaults.filter((node) => visibleDefaults.current[node.id] !== false).length
+	);
 
 	const visibleNetworkIds = $derived(
 		new Set(
 			topology.nodes
-				.filter((node) => node.type === 'network' && (!node.metadata.isDefault || visibleDefaults.current[node.id] !== false))
+				.filter(
+					(node) => node.type === 'network' && (!node.metadata.isDefault || visibleDefaults.current[node.id] !== false)
+				)
 				.map((node) => node.id)
 		)
 	);
@@ -95,7 +91,9 @@
 	const visibleContainerIds = $derived(new Set(visibleEdges.map((edge) => edge.target)));
 	const allEdgeTargets = $derived(new Set(topology.edges.map((edge) => edge.target)));
 
-	const networkNodes = $derived(topology.nodes.filter((node) => node.type === 'network' && visibleNetworkIds.has(node.id)));
+	const networkNodes = $derived(
+		topology.nodes.filter((node) => node.type === 'network' && visibleNetworkIds.has(node.id))
+	);
 	const containerNodes = $derived(
 		topology.nodes.filter(
 			(node) => node.type === 'container' && (visibleContainerIds.has(node.id) || !allEdgeTargets.has(node.id))
@@ -282,7 +280,11 @@
 		return [header, ...details].join('\n');
 	}
 
-	function buildDiagramLayout(networks: TopologyNode[], edges: NetworkTopologyEdge[], containers: TopologyNode[]): DiagramLayout {
+	function buildDiagramLayout(
+		networks: TopologyNode[],
+		edges: NetworkTopologyEdge[],
+		containers: TopologyNode[]
+	): DiagramLayout {
 		const networkPositions: Record<string, XYPosition> = {};
 		const containerPositions: Record<string, XYPosition> = {};
 		const sourcesByContainer = containerSourceMap(edges);
@@ -304,7 +306,10 @@
 				continue;
 			}
 
-			containersByPrimaryNetwork[primaryNetworkId] = [...(containersByPrimaryNetwork[primaryNetworkId] ?? []), container];
+			containersByPrimaryNetwork[primaryNetworkId] = [
+				...(containersByPrimaryNetwork[primaryNetworkId] ?? []),
+				container
+			];
 		}
 
 		for (const groupedContainers of Object.values(containersByPrimaryNetwork)) {
@@ -312,7 +317,8 @@
 		}
 
 		const maxGroupSize = Math.max(...Object.values(containersByPrimaryNetwork).map((group) => group.length), 1);
-		const columns = maxGroupSize <= 2 ? maxGroupSize || 1 : Math.min(4, Math.max(2, Math.ceil(Math.sqrt(maxGroupSize))));
+		const columns =
+			maxGroupSize <= 2 ? maxGroupSize || 1 : Math.min(4, Math.max(2, Math.ceil(Math.sqrt(maxGroupSize))));
 
 		const networkX = 40;
 		const containerStartX = 440;
@@ -349,6 +355,8 @@
 		};
 	}
 
+	let measuredSizes = $state.raw(new Map<string, Node['measured']>());
+
 	const diagramNodes = $derived.by<Node<DiagramNodeData>[]>(() => {
 		const networksById = Object.fromEntries(networkNodes.map((node) => [node.id, node]));
 		const sourceOrder = Object.fromEntries(networkNodes.map((node, index) => [node.id, index]));
@@ -361,6 +369,7 @@
 			const palette = networkPalette(node.metadata.driver, isDarkMode);
 			graphNodes.push({
 				id: node.id,
+				measured: measuredSizes.get(node.id),
 				position: layout.networkPositions[node.id] ?? { x: 40, y: 0 },
 				sourcePosition: Position.Right,
 				targetPosition: Position.Left,
@@ -368,7 +377,7 @@
 				class: 'arcane-topology-node arcane-topology-node-network',
 				style: [
 					'width: 280px',
-					'border-radius: 20px',
+					'border-radius: calc(var(--radius) + 8px)',
 					'padding: 18px 20px',
 					`border: 1px solid ${palette.border}`,
 					`background: linear-gradient(135deg, ${palette.background}, ${palette.surface})`,
@@ -394,6 +403,7 @@
 			const palette = containerPalette(node.metadata.status, isDarkMode);
 			graphNodes.push({
 				id: node.id,
+				measured: measuredSizes.get(node.id),
 				position: layout.containerPositions[node.id] ?? { x: 440, y: 0 },
 				data: {
 					resourceId: nodeResourceId(node),
@@ -407,7 +417,7 @@
 				class: 'arcane-topology-node arcane-topology-node-container',
 				style: [
 					'width: 300px',
-					'border-radius: 20px',
+					'border-radius: calc(var(--radius) + 8px)',
 					'padding: 18px 20px',
 					`border: 1px solid ${palette.border}`,
 					`background: linear-gradient(135deg, ${palette.background}, ${palette.surface})`,
@@ -422,6 +432,11 @@
 					title: nodeTitle(node)
 				}
 			});
+		}
+
+		const shownIds = new Set(graphNodes.map((node) => node.id));
+		for (const id of measuredSizes.keys()) {
+			if (!shownIds.has(id)) measuredSizes.delete(id);
 		}
 
 		return graphNodes;
@@ -490,7 +505,8 @@
 							<DropdownMenu.CheckboxItem
 								checked={visibleDefaults.current[node.id] !== false}
 								onCheckedChange={(checked) =>
-									(visibleDefaults.current = { ...visibleDefaults.current, [node.id]: checked === true })}
+									(visibleDefaults.current = { ...visibleDefaults.current, [node.id]: checked === true })
+								}
 							>
 								{node.name} · {node.environmentName}
 							</DropdownMenu.CheckboxItem>
@@ -505,11 +521,21 @@
 		<div class="rounded-3xl border border-border/70 bg-card px-6 py-16 text-center shadow-sm">
 			<p class="text-base font-medium text-foreground">{m.networks_topology_empty()}</p>
 		</div>
-	{:else if browser && isReady}
+	{:else}
 		<RetryBoundary>
-			<div class="network-diagram-shell overflow-hidden rounded-3xl border">
+			<div
+				class="network-diagram-shell overflow-hidden rounded-3xl border"
+				{@attach () => () => {
+					measuredSizes = new Map();
+				}}
+			>
 				<SvelteFlow
 					nodes={diagramNodes}
+					onnodeschange={(changes) => {
+						for (const { id, dimensions } of changes.getByType('dimensions')) {
+							measuredSizes.set(id, dimensions);
+						}
+					}}
 					edges={diagramEdges}
 					forceColorMode={isDarkMode ? 'dark' : 'light'}
 					fitView
@@ -617,7 +643,7 @@
 	}
 
 	:global(.network-diagram-flow .svelte-flow__controls) {
-		border-radius: 18px;
+		border-radius: calc(var(--radius) + 6px);
 		overflow: hidden;
 		border: 1px solid var(--diagram-controls-border);
 		box-shadow: var(--diagram-controls-shadow);
@@ -629,7 +655,7 @@
 	}
 
 	:global(.network-diagram-flow .svelte-flow__minimap) {
-		border-radius: 18px;
+		border-radius: calc(var(--radius) + 6px);
 		overflow: hidden;
 		border: 1px solid var(--diagram-minimap-border);
 		box-shadow: var(--diagram-minimap-shadow);

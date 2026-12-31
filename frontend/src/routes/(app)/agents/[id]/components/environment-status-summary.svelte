@@ -1,12 +1,11 @@
 <script lang="ts">
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
 	import { createSubscriber } from 'svelte/reactivity';
 
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { HealthIcon, TagIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { Environment, EnvironmentStatus } from '#lib/types/environment.js';
-	import type { VersionInfo } from '#lib/types/version.js';
+	import type { Environment, VersionInfo } from '#lib/types/api.js';
 	import { formatRelativeTime } from '#lib/utils/formatting.js';
 
 	let {
@@ -17,7 +16,7 @@
 		versionInformation
 	}: {
 		environment: Environment;
-		currentStatus: EnvironmentStatus;
+		currentStatus: Environment['status'];
 		isLoadingVersion: boolean;
 		remoteVersion: VersionInfo | null;
 		versionInformation: VersionInfo | null | undefined;
@@ -71,9 +70,7 @@
 		{#if environment.id === '0'}
 			<span class="font-mono">{localDisplayVersion}</span>
 			{#if versionInformation?.updateAvailable}
-				<Badge variant="amber" size="sm">
-					{m.sidebar_update_available()}: {versionInformation.newestVersion}
-				</Badge>
+				<Badge variant="amber" size="sm">{m.sidebar_update_available()}: {versionInformation.newestVersion}</Badge>
 			{/if}
 		{:else if isLoadingVersion}
 			<Spinner class="size-3.5" />
@@ -81,11 +78,14 @@
 		{:else if remoteVersion}
 			<span class="font-mono">{remoteDisplayVersion}</span>
 			{#if remoteVersion.updateAvailable}
-				<Badge variant="amber" size="sm">
-					{m.sidebar_update_available()}: {remoteVersion.newestVersion}
-				</Badge>
+				<Badge variant="amber" size="sm">{m.sidebar_update_available()}: {remoteVersion.newestVersion}</Badge>
 				{#if remoteVersion.releaseUrl}
-					<a href={remoteVersion.releaseUrl} target="_blank" rel="external noopener noreferrer" class="text-info hover:underline">
+					<a
+						href={remoteVersion.releaseUrl}
+						target="_blank"
+						rel="external noopener noreferrer"
+						class="text-info hover:underline"
+					>
 						{m.version_info_view_release()}
 					</a>
 				{/if}
@@ -99,7 +99,10 @@
 		{/if}
 	</div>
 	{#if environment.id !== '0' && environment.lastHeartbeat}
-		<div class="flex items-center gap-1.5 text-xs text-muted-foreground" title={m.environments_agent_last_heartbeat_label()}>
+		<div
+			class="flex items-center gap-1.5 text-xs text-muted-foreground"
+			title={m.environments_agent_last_heartbeat_label()}
+		>
 			<HealthIcon class="size-3.5 shrink-0" />
 			<span>{heartbeatRelative}</span>
 		</div>

@@ -1,13 +1,12 @@
+import { arcaneButtonVariants, actionConfigs } from '@getarcaneapp/ui/arcane-button';
 import { toast } from 'svelte-sonner';
 import { parseDocument } from 'yaml';
 import { z } from 'zod/v4';
 
-import { arcaneButtonVariants, actionConfigs } from '#lib/components/arcane-button/variants.js';
 import { m } from '#lib/paraglide/messages.js';
 import { templateService } from '#lib/services/template-service.js';
 import userStore from '#lib/stores/user-store.svelte.js';
-import type { Template } from '#lib/types/template.js';
-import type { ProjectEditorLayout } from '#lib/types/user.js';
+import type { Template, UserPreferences } from '#lib/types/api.js';
 import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 import { tryCatch } from '#lib/utils/try-catch.js';
 import { workspaceFileBasename } from '#lib/utils/workspace-files.js';
@@ -54,7 +53,11 @@ export const composeTreeSplitProps = {
 } as const;
 
 // Tab keys are fixed names (compose, env, ...) or `file:<relativePath>`.
-export function composeWorkspaceTabs(keys: string[], fixedNames: Record<string, string>, fixedIconClass: Record<string, string>) {
+export function composeWorkspaceTabs(
+	keys: string[],
+	fixedNames: Record<string, string>,
+	fixedIconClass: Record<string, string>
+) {
 	return keys.map((key) => ({
 		key,
 		label: fixedNames[key] ?? workspaceFileBasename(key.slice(5)),
@@ -64,7 +67,7 @@ export function composeWorkspaceTabs(keys: string[], fixedNames: Record<string, 
 	}));
 }
 
-export type ProjectEditorLayoutMode = Exclude<ProjectEditorLayout, 'auto'>;
+export type ProjectEditorLayoutMode = Exclude<NonNullable<UserPreferences['defaultProjectEditorLayout']>, 'auto'>;
 
 export function composeMayRenameManagedVolumes(content: string): boolean {
 	if (!content.trim()) return false;
@@ -83,14 +86,16 @@ export function composeMayRenameManagedVolumes(content: string): boolean {
 			if (external === true || (typeof external === 'object' && external !== null)) return false;
 			if (typeof external === 'string' && external.trim().toLowerCase() === 'true') return false;
 			const name = volume['name'];
-			return typeof name !== 'string' || !name.trim() || /(?:^|[^$])(?:\$\$)*\$(?:[A-Za-z_][A-Za-z0-9_]*|\{)/.test(name);
+			return (
+				typeof name !== 'string' || !name.trim() || /(?:^|[^$])(?:\$\$)*\$(?:[A-Za-z_][A-Za-z0-9_]*|\{)/.test(name)
+			);
 		});
 	} catch {
 		return false;
 	}
 }
 
-export function projectEditorLayoutPreference(): ProjectEditorLayout {
+export function projectEditorLayoutPreference(): NonNullable<UserPreferences['defaultProjectEditorLayout']> {
 	const value = userStore.current?.preferences?.defaultProjectEditorLayout;
 	return value === 'classic' || value === 'tree' ? value : 'auto';
 }
@@ -126,12 +131,27 @@ export function extractComposeYamlName(content: string): string | null {
 	}
 }
 
+// File contents keep their whitespace, but a compose file of only whitespace counts as missing.
+export const composeFilesSchema = z.object({
+	composeContent: z.string().regex(/\S/, { error: () => m.compose_content_is_required() }),
+	envContent: z.string()
+});
+
 export function createComposeEditorSchema(nameRequiredMessage: string) {
-	return z.object({
-		name: z.string().min(1, nameRequiredMessage),
-		composeContent: z.string().min(1, m.compose_content_is_required()),
-		envContent: z.string().optional().default('')
-	});
+	return composeFilesSchema.extend({ name: z.string().trim().min(1, nameRequiredMessage) });
+}
+
+// The backend names the project directory after the project, replaces every character outside
+// A-Z, a-z, 0-9, "-" and "_" with "_", and refuses a name that leaves only underscores.
+// A project found on disk can already have such a name, so its editor passes `currentName`.
+export function createProjectNameSchema(currentName?: () => string) {
+	return z
+		.string()
+		.trim()
+		.min(1, { error: () => m.compose_project_name_required() })
+		.refine((name) => /[A-Za-z0-9-]/.test(name) || name === currentName?.().trim(), {
+			error: () => m.project_name_invalid()
+		});
 }
 
 function createComposeFieldAccessors(
@@ -176,11 +196,7 @@ function createComposeFieldHandlers(fields: ComposeFieldAccessors, closeTemplate
 	};
 }
 
-type ValidatedComposeTemplate = {
-	name: string;
-	composeContent: string;
-	envContent?: string;
-};
+type ValidatedComposeTemplate = z.infer<ReturnType<typeof createComposeEditorSchema>>;
 
 type SubmitComposeResourceOptions<TResult> = {
 	validate: () => ValidatedComposeTemplate | undefined | false | null;
@@ -281,7 +297,10 @@ export function createComposeTemplateDialogFlow({
 	hasEditorErrors
 }: CreateComposeTemplateDialogFlowOptions) {
 	return {
-		composeHandlers: createComposeFieldHandlers(createComposeFieldAccessors(getInputs, setInputValue), closeTemplateDialog),
+		composeHandlers: createComposeFieldHandlers(
+			createComposeFieldAccessors(getInputs, setInputValue),
+			closeTemplateDialog
+		),
 		handleCreateTemplate: () => createComposeTemplateWithValidation({ validate, setLoading, hasEditorErrors })
 	};
 }

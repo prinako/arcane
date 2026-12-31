@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import * as ButtonGroup from '@getarcaneapp/ui/button-group';
+	import { Input } from '@getarcaneapp/ui/input';
+
 	import SettingsPanels from '#lib/components/settings/settings-panels.svelte';
 	import SettingsRow from '#lib/components/settings/settings-row.svelte';
 	import SettingsSection from '#lib/components/settings/settings-section.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as ButtonGroup from '#lib/components/ui/button-group/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	import type { LockableFormTabProps } from './tab-props';
@@ -55,35 +56,36 @@
 			mixed={mixed(key)}
 		>
 			{#snippet infoExtra()}
-				{#if operations.length}<ul class="mt-2 flex flex-wrap gap-1" aria-label={m.covers()}>
-						{#each operations as operation (operation)}<li><Badge variant="gray" size="xs">{operation}</Badge></li>{/each}
-					</ul>{/if}
+				{#if operations.length}
+					<ul class="mt-2 flex flex-wrap gap-1" aria-label={m.covers()}>
+						{#each operations as operation (operation)}
+							<li><Badge variant="gray" size="xs">{operation}</Badge></li>
+						{/each}
+					</ul>
+				{/if}
 			{/snippet}
 			{#snippet children({ describedBy, errorId })}
 				<div class="flex flex-wrap items-center justify-end gap-2">
 					{#if !mixed(key) && formInputs[key].value !== seconds}
-						<Button
-							type="button"
-							size="sm"
-							variant="ghost"
+						<ArcaneButton
+							action="base"
+							tone="ghost"
+							customLabel={m.common_reset()}
 							title={m.timeout_default({ seconds })}
 							aria-label={`${m.reset_to_default()}: ${label} (${seconds} ${m.seconds_unit()})`}
 							onclick={() => (formInputs[key].value = seconds)}
-						>
-							{m.common_reset()}
-						</Button>
+						/>
 					{/if}
 					<ButtonGroup.Root class="w-40" aria-label={label}>
-						<Button
-							type="button"
-							variant="outline"
+						<ArcaneButton
+							action="base"
 							size="icon"
 							aria-label={m.decrease_timeout({ label })}
 							disabled={!Number.isFinite(value) || value <= min!}
 							onclick={() => (formInputs[key].value = value - 1)}
 						>
 							−
-						</Button>
+						</ArcaneButton>
 						<Input
 							{id}
 							class="appearance-none text-center [&::-webkit-inner-spin-button]:appearance-none"
@@ -96,23 +98,23 @@
 							aria-describedby={describedBy}
 							aria-errormessage={errorId}
 						/>
-						<Button
-							type="button"
-							variant="outline"
+						<ArcaneButton
+							action="base"
 							size="icon"
 							aria-label={m.increase_timeout({ label })}
 							disabled={!Number.isFinite(value) || value >= max!}
 							onclick={() => (formInputs[key].value = value + 1)}
 						>
 							+
-						</Button>
+						</ArcaneButton>
 					</ButtonGroup.Root>
 				</div>
 			{/snippet}
 		</SettingsRow>
 	{/if}
 {/snippet}
-{#snippet dockerOperations()}<SettingsSection title={m.timeouts_docker_operations()}>
+{#snippet dockerOperations()}
+	<SettingsSection title={m.timeouts_docker_operations()}>
 		{@render timeout(
 			'dockerApiTimeout',
 			'docker-api-timeout',
@@ -120,7 +122,15 @@
 			m.docker_api_timeout_description(),
 			30,
 			'1-3600',
-			[m.system_info(), m.prune(), m.upgrade(), m.updater(), m.volumes_nav_backups(), m.vulnerability_scans(), m.update_checks()]
+			[
+				m.system_info(),
+				m.prune(),
+				m.upgrade(),
+				m.updater(),
+				m.volumes_nav_backups(),
+				m.vulnerability_scans(),
+				m.update_checks()
+			]
 		)}
 		{@render timeout(
 			'dockerImagePullTimeout',
@@ -140,9 +150,15 @@
 			'30-14400',
 			[m.deploy(), m.common_update()]
 		)}
-		{@render timeout('jobRunTimeout', 'job-run-timeout', m.job_run_timeout(), m.job_run_timeout_description(), 1800, '30-14400', [
-			m.jobs()
-		])}
+		{@render timeout(
+			'jobRunTimeout',
+			'job-run-timeout',
+			m.job_run_timeout(),
+			m.job_run_timeout_description(),
+			1800,
+			'30-14400',
+			[m.jobs()]
+		)}
 		{@render timeout(
 			'trivyScanTimeout',
 			'trivy-scan-timeout',
@@ -152,8 +168,10 @@
 			'60-14400',
 			[m.vulnerability_scans()]
 		)}
-	</SettingsSection>{/snippet}
-{#snippet resourceOperations()}<SettingsSection title={m.resource_operations()}>
+	</SettingsSection>
+{/snippet}
+{#snippet resourceOperations()}
+	<SettingsSection title={m.resource_operations()}>
 		{@render timeout(
 			'containerOperationTimeout',
 			'container-operation-timeout',
@@ -181,7 +199,15 @@
 			m.image_operation_timeout_description(),
 			30,
 			'1-3600',
-			[m.common_inspect(), m.history(), m.tag(), m.common_remove(), m.search(), m.images_attestations_title(), m.images_patch()]
+			[
+				m.common_inspect(),
+				m.history(),
+				m.tag(),
+				m.common_remove(),
+				m.search(),
+				m.images_attestations_title(),
+				m.images_patch()
+			]
 		)}
 		{@render timeout(
 			'volumeOperationTimeout',
@@ -240,8 +266,10 @@
 				m.swarm_cluster_join_tokens_title()
 			]
 		)}
-	</SettingsSection>{/snippet}
-{#snippet projectOperations()}<SettingsSection title={m.project_operations()}>
+	</SettingsSection>
+{/snippet}
+{#snippet projectOperations()}
+	<SettingsSection title={m.project_operations()}>
 		{@render timeout(
 			'projectOperationTimeout',
 			'project-operation-timeout',
@@ -260,8 +288,10 @@
 			'60-14400',
 			[m.transfer()]
 		)}
-	</SettingsSection>{/snippet}
-{#snippet gitOperations()}<SettingsSection title={m.timeouts_git_operations()}>
+	</SettingsSection>
+{/snippet}
+{#snippet gitOperations()}
+	<SettingsSection title={m.timeouts_git_operations()}>
 		{@render timeout(
 			'gitOperationTimeout',
 			'git-operation-timeout',
@@ -280,8 +310,10 @@
 			'30-3600',
 			[m.sync(), m.registries_browse(), m.volumes_workspace_backup(), m.history()]
 		)}
-	</SettingsSection>{/snippet}
-{#snippet networkOperations()}<SettingsSection title={m.timeouts_network_operations()}>
+	</SettingsSection>
+{/snippet}
+{#snippet networkOperations()}
+	<SettingsSection title={m.timeouts_network_operations()}>
 		{@render timeout(
 			'httpClientTimeout',
 			'http-client-timeout',
@@ -291,10 +323,15 @@
 			'5-300',
 			[]
 		)}
-		{@render timeout('registryTimeout', 'registry-timeout', m.registry_timeout(), m.registry_timeout_description(), 30, '5-300', [
-			m.update_checks(),
-			m.images_attestations_digest()
-		])}
+		{@render timeout(
+			'registryTimeout',
+			'registry-timeout',
+			m.registry_timeout(),
+			m.registry_timeout_description(),
+			30,
+			'5-300',
+			[m.update_checks(), m.images_attestations_digest()]
+		)}
 		{@render timeout(
 			'registryTagTimeout',
 			'registry-tag-timeout',
@@ -313,7 +350,8 @@
 			'10-600',
 			[m.remote_environments()]
 		)}
-	</SettingsSection>{/snippet}
+	</SettingsSection>
+{/snippet}
 <SettingsPanels
 	panels={[
 		{ title: m.timeouts_docker_operations(), content: dockerOperations },

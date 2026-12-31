@@ -1,12 +1,13 @@
 <script lang="ts">
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
 	import { toast } from 'svelte-sonner';
 
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
 	import IfPermitted from '#lib/components/if-permitted.svelte';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { EllipsisIcon, TrashIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { activityStore } from '#lib/stores/activity.store.svelte.js';
+	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
 	import { activityCompletionToastsEnabled } from './activity-completion-toasts';
@@ -24,7 +25,7 @@
 					const result = await tryCatch(activityStore.clearHistory());
 					if (result.error !== null) {
 						console.error('Failed to clear activity history:', result.error);
-						toast.error(m.activity_clear_history_failed());
+						toast.error(m.activity_clear_history_failed(), { description: extractApiErrorMessage(result.error) });
 						return;
 					}
 					if (result.data.failed.length > 0) {
@@ -51,7 +52,7 @@
 			</ActivityIconButton>
 		{/snippet}
 	</DropdownMenu.Trigger>
-	<DropdownMenu.Content align="end" class="w-56">
+	<DropdownMenu.Content align="end" class="min-w-56">
 		<DropdownMenu.Group>
 			<DropdownMenu.Label>{m.activity_layout_label()}</DropdownMenu.Label>
 			<DropdownMenu.RadioGroup

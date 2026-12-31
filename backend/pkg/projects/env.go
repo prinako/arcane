@@ -56,6 +56,8 @@ type (
 		autoInjectEnv bool
 	}
 
+	GitCommitKey struct{}
+
 	envFileCacheEntry struct {
 		mtime        time.Time
 		values       EnvMap
@@ -209,7 +211,7 @@ func (l *EnvLoader) mergeComposeEnvFiles(ctx context.Context, envMap, injectionV
 // mergeGlobalEnv adds the global variables of projectsDir and in-memory runtime variables to envMap,
 // and to injectionVars except the arcane:noinject ones.
 func mergeGlobalEnv(ctx context.Context, projectsDir string, envMap, injectionVars EnvMap) {
-	mergeRuntimeGlobalEnv(envMap, injectionVars)
+	mergeRuntimeGlobalEnv(ctx, envMap, injectionVars)
 	if strings.TrimSpace(projectsDir) == "" {
 		return
 	}
@@ -705,6 +707,66 @@ func ReadProjectEnvState(ctx context.Context, projectPath string) (ProjectEnvSta
 	return state, nil
 }
 
+func (s *ProjectEnvState) DropRemovedSyncEnv(syncContent, appliedContent *string, effectiveContent string) error {
+	if kit.FromPtr(syncContent) == "" || !s.HasGitSource || s.EffectiveUnreadable {
+		return nil
+	}
+	effectiveEnv, err := ParseProjectEnvContent(effectiveContent, nil)
+	if err != nil {
+		return fmt.Errorf("parse effective env content: %w", err)
+	}
+	gitEnv, err := ParseProjectEnvContent(s.GitContent, nil)
+	if err != nil {
+		return fmt.Errorf("parse git env content: %w", err)
+	}
+	removed, err := ParseProjectEnvContent(*syncContent, nil)
+	if err != nil {
+		return fmt.Errorf("parse sync env content: %w", err)
+	}
+	appliedEnv, err := ParseProjectEnvContent(kit.FromPtr(appliedContent), nil)
+	if err != nil {
+		return fmt.Errorf("parse applied sync env content: %w", err)
+	}
+	maps.DeleteFunc(removed, func(key, value string) bool {
+		appliedValue, applied := appliedEnv[key]
+		_, written := gitEnv[key]
+		_, kept := effectiveEnv[key]
+		return !applied || appliedValue != value || !written || kept
+	})
+	if len(removed) == 0 {
+		return nil
+	}
+	for _, content := range []*string{syncContent, &s.GitContent, &s.OverrideContent} {
+		*content = removeEnvKeys(*content, removed)
+	}
+	return nil
+}
+
+func removeEnvKeys(content string, removed EnvMap) string {
+	lines := strings.SplitAfter(content, "\n")
+	contextEnv := make(EnvMap)
+	var kept strings.Builder
+	for len(lines) > 0 {
+		size := 1
+		assigned, err := ParseProjectEnvContent(lines[0], contextEnv)
+		for next := 2; err != nil && next <= len(lines); next++ {
+			if assigned, err = ParseProjectEnvContent(strings.Join(lines[:next], ""), contextEnv); err == nil {
+				size = next
+			}
+		}
+		maps.Copy(contextEnv, assigned)
+		maps.DeleteFunc(assigned, func(key, _ string) bool {
+			_, drop := removed[key]
+			return !drop
+		})
+		if len(assigned) == 0 {
+			kept.WriteString(strings.Join(lines[:size], ""))
+		}
+		lines = lines[size:]
+	}
+	return kept.String()
+}
+
 func WriteManagedEnvFile(ctx context.Context, projectsDirectory, projectPath, fileName string, unreadable bool, content string) error {
 	if unreadable {
 		slog.WarnContext(ctx, "skipping unreadable project env file; leaving it untouched", "projectPath", projectPath, "file", fileName)
@@ -823,7 +885,7 @@ func ParseComposeEnvOptions(ctx context.Context, workdir string, env EnvMap) (Co
 
 func ComposeFileEnvSelection(ctx context.Context, projectsDir, dir string) ([]string, error) {
 	envMap := make(EnvMap)
-	mergeRuntimeGlobalEnv(envMap, nil)
+	mergeRuntimeGlobalEnv(ctx, envMap, nil)
 	if strings.TrimSpace(projectsDir) != "" {
 		globalEnvPath := filepath.Join(projectsDir, GlobalEnvFileName)
 		key := strings.Join([]string{globalEnvPath, "compose-file-selection", strconv.FormatUint(kit.Fingerprint(envMap), 16)}, "\x00")

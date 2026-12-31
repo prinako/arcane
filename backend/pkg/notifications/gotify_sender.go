@@ -9,15 +9,19 @@ import (
 	"strings"
 
 	shoutrrrTypes "github.com/nicholas-fedor/shoutrrr/pkg/types"
+
+	kit "kit.getarcane.app"
+
+	"getarcane.dev/arcane/v3/internal/common"
 )
 
 func BuildGotifyURL(config GotifyConfig) (string, error) {
 	if config.Host == "" {
-		return "", errors.New("gotify host is required")
+		return "", common.Classify(common.ErrValidation, errors.New("gotify host is required"))
 	}
 
 	if config.Token == "" {
-		return "", errors.New("gotify token is required")
+		return "", common.Classify(common.ErrValidation, errors.New("gotify token is required"))
 	}
 
 	host := config.Host
@@ -31,10 +35,13 @@ func BuildGotifyURL(config GotifyConfig) (string, error) {
 	}
 	path = strings.TrimSuffix(path, "/")
 
-	q := url.Values{}
-	// Always set priority if it's within valid range, 0 is a valid priority
-	q.Set("priority", strconv.Itoa(config.Priority))
-
+	q := url.Values{
+		"useheader": {kit.Ternary(config.UseHeader, "yes", "no")},
+	}
+	if !config.AutoPriority {
+		// Always set priority if it's within valid range, 0 is a valid priority
+		q.Set("priority", strconv.Itoa(config.Priority))
+	}
 	if config.Title != "" {
 		q.Set("title", config.Title)
 	}
@@ -42,10 +49,7 @@ func BuildGotifyURL(config GotifyConfig) (string, error) {
 		q.Set("disabletls", "yes")
 	}
 	if config.InsecureSkipVerify {
-		q.Set("insecureskipverify", "yes")
-	}
-	if config.UseHeader {
-		q.Set("useheader", "yes")
+		q.Set("skiptlsverify", "yes")
 	}
 
 	return (&url.URL{
@@ -56,11 +60,14 @@ func BuildGotifyURL(config GotifyConfig) (string, error) {
 	}).String(), nil
 }
 
-func SendGotify(ctx context.Context, config GotifyConfig, message string) error {
+func SendGotify(ctx context.Context, config GotifyConfig, message string, level shoutrrrTypes.MessageLevel) error {
 	shoutrrrURL, err := BuildGotifyURL(config)
 	if err != nil {
 		return fmt.Errorf("failed to build shoutrrr Gotify URL: %w", err)
 	}
 
-	return sendShoutrrr("Gotify", shoutrrrURL, message, &shoutrrrTypes.Params{})
+	if config.AutoPriority {
+		return sendShoutrrr(ctx, "Gotify", shoutrrrURL, message, &shoutrrrTypes.Params{shoutrrrTypes.LevelKey: level.String()})
+	}
+	return sendShoutrrr(ctx, "Gotify", shoutrrrURL, message, &shoutrrrTypes.Params{})
 }

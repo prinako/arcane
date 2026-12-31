@@ -1,14 +1,17 @@
 <script lang="ts">
+	import * as ArcaneTooltip from '@getarcaneapp/ui/arcane-tooltip';
+	import { badgeVariants } from '@getarcaneapp/ui/badge';
+	import { cn } from '@getarcaneapp/ui/utils';
+	import { createQuery } from '@tanstack/svelte-query';
 	import { mergeProps } from 'bits-ui';
 
-	import * as ArcaneTooltip from '#lib/components/arcane-tooltip/index.js';
-	import { badgeVariants } from '#lib/components/ui/badge/index.js';
-	import { useEnvironmentSettings } from '#lib/hooks/use-environment-settings.svelte.js';
 	import { ArrowRightIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { ContainerPort } from '#lib/types/container.js';
-	import type { ServicePort } from '#lib/types/project.js';
-	import { cn } from '#lib/utils.js';
+	import { environmentSettingsQuery } from '#lib/query/environments.js';
+	import settingsStore from '#lib/stores/config-store.svelte.js';
+	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
+	import type { ContainerPort, ServicePortConfig } from '#lib/types/api.js';
+	import { hasPermission } from '#lib/utils/auth.js';
 	import { toPortHref } from '#lib/utils/navigation.js';
 
 	let {
@@ -29,15 +32,21 @@
 
 	let expanded = $state(false);
 
-	const environmentSettings = useEnvironmentSettings(() => environmentId);
-	const baseServerUrl = $derived(environmentSettings.current?.values.baseServerUrl ?? 'http://localhost');
-	type PortBadgePort = ContainerPort | ServicePort;
+	const isLocal = $derived(environmentId === LOCAL_DOCKER_ENVIRONMENT_ID);
+	const settingsQuery = createQuery(() => ({
+		...environmentSettingsQuery(environmentId, hasPermission('environment-settings:read', environmentId)),
+		enabled: !isLocal
+	}));
+	const settings = $derived(isLocal ? settingsStore.resolved : settingsQuery.data);
+	const baseServerUrl = $derived(settings?.values.baseServerUrl ?? 'http://localhost');
+	type PortBadgePort = (ContainerPort | ServicePortConfig) & { service?: string };
 
 	type NormalizedPort = {
 		hostPort: string | null;
 		containerPort: string;
 		proto?: string;
 		ips: string[];
+		services: string[];
 		isPublished: boolean;
 	};
 
@@ -51,7 +60,7 @@
 	}
 
 	function getPrivatePort(p: PortBadgePort): string {
-		return (isContainerPort(p) ? p.privatePort : p.target).toString();
+		return String((isContainerPort(p) ? p.privatePort : p.target) ?? '');
 	}
 
 	function getProto(p: PortBadgePort): string | undefined {
@@ -67,6 +76,7 @@
 			containerPort: getPrivatePort(p),
 			proto: getProto(p),
 			ips: [ip],
+			services: p.service ? [p.service] : [],
 			isPublished: hostPort !== null
 		};
 	}
@@ -78,7 +88,11 @@
 	// Bindings that differ only by host IP (e.g. 0.0.0.0 and ::) share one badge.
 	function uniquePorts(list: PortBadgePort[]): NormalizedPort[] {
 		return Array.from(Map.groupBy(list.map(normalize), portKey).values(), (group) =>
-			group.reduce((merged, n) => ({ ...merged, ips: [...new Set([...merged.ips, ...n.ips])] }))
+			group.reduce((merged, n) => ({
+				...merged,
+				ips: [...new Set([...merged.ips, ...n.ips])],
+				services: [...new Set([...merged.services, ...n.services])]
+			}))
 		).sort((a, b) => {
 			if (a.isPublished !== b.isPublished) {
 				return a.isPublished ? -1 : 1;
@@ -96,14 +110,16 @@
 	const published = $derived(visiblePorts.filter((p) => p.isPublished));
 	const exposedOnly = $derived(hideExposed ? [] : visiblePorts.filter((p) => !p.isPublished));
 	const hiddenCount = $derived(
-		hideExposed ? allPorts.filter((p) => p.isPublished).length - published.length : allPorts.length - visiblePorts.length
+		hideExposed
+			? allPorts.filter((p) => p.isPublished).length - published.length
+			: allPorts.length - visiblePorts.length
 	);
 </script>
 
 {#if allPorts.length === 0}
 	<span class="text-xs text-muted-foreground">{m.containers_no_ports()}</span>
 {:else}
-	<div class="flex gap-1.5 {wrap ? 'flex-wrap' : 'flex-nowrap'}">
+	<div class={['flex gap-1.5', wrap ? 'flex-wrap' : 'flex-nowrap']}>
 		{#each published as p (portKey(p))}
 			<ArcaneTooltip.Root interactive>
 				<ArcaneTooltip.Trigger>
@@ -111,7 +127,7 @@
 						{const triggerProps = $derived(
 							mergeProps(props, {
 								class:
-									'inline-flex h-6.5 shrink-0 items-stretch overflow-hidden rounded-xl border border-border text-xs font-medium transition-colors hover:border-sky/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+									'inline-flex h-6.5 shrink-0 whitespace-nowrap items-stretch overflow-hidden rounded-xl border border-border text-xs font-medium transition-colors hover:border-sky/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
 								href: toPortHref(p.hostPort!, baseServerUrl),
 								target: '_blank',
 								rel: 'noopener noreferrer'
@@ -124,18 +140,23 @@
 							<span class="flex items-center pr-2.5 pl-0.5 leading-none text-muted-foreground tabular-nums">
 								<ArrowRightIcon class="size-3.5 shrink-0 opacity-50" />
 								<span>
-									<span class="text-foreground">{p.containerPort}</span>{#if p.proto}<span class="lowercase opacity-70">
-											/{p.proto}
-										</span>{/if}
+									<span class="text-foreground">{p.containerPort}</span>{#if p.proto}
+										<span class="lowercase opacity-70">/{p.proto}</span>
+									{/if}
 								</span>
 							</span>
 						</a>
 					{/snippet}
 				</ArcaneTooltip.Trigger>
 				<ArcaneTooltip.Content>
+					{#if p.services.length > 0}
+						<p class="text-xs font-medium">{m.swarm_service()}: {p.services.join(', ')}</p>
+					{/if}
 					{#each p.ips as ip (ip)}
 						<p class="text-xs">
-							{m.published()}: {ip.includes(':') ? `[${ip}]` : ip}:{p.hostPort} → {p.containerPort}{p.proto ? `/${p.proto}` : ''}
+							{m.published()}: {ip.includes(':') ? `[${ip}]` : ip}:{p.hostPort} → {p.containerPort}{p.proto
+								? `/${p.proto}`
+								: ''}
 						</p>
 					{/each}
 					<p class="mt-1 text-xs text-muted-foreground">
@@ -150,7 +171,7 @@
 			<ArcaneTooltip.Root>
 				<ArcaneTooltip.Trigger>
 					<span
-						class="inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-xl border border-border px-2.5 text-xs font-medium text-muted-foreground tabular-nums"
+						class="inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-xl border border-border px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground tabular-nums"
 					>
 						<span>
 							{p.containerPort}{#if p.proto}<span class="lowercase opacity-70">/{p.proto}</span>{/if}

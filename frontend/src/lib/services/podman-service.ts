@@ -1,4 +1,3 @@
-import type { Paginated } from '#lib/types/base.js';
 import type {
 	KubeDownReport,
 	KubeDownRequest,
@@ -6,7 +5,9 @@ import type {
 	KubeGenerateResponse,
 	KubePlayReport,
 	KubePlayRequest,
-	Pod,
+	PaginatedPod,
+	PaginatedPodmanSecret,
+	PaginatedQuadletDetail,
 	PodActionRequest,
 	PodCreateRequest,
 	PodCreateResponse,
@@ -16,6 +17,8 @@ import type {
 	PodmanAutoUpdateOptions,
 	PodmanAutoUpdateResult,
 	PodmanInfo,
+	PodmanPodActionAction,
+	PodmanQuadletActionAction,
 	PodmanSecret,
 	PodmanSecretCreateRequest,
 	PodmanSecretCreateResponse,
@@ -29,9 +32,8 @@ import type {
 	QuadletPreview,
 	QuadletRemoveReport,
 	QuadletUpdateRequest
-} from '#lib/types/podman.js';
+} from '#lib/types/api.js';
 import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
-import type { PodmanPodAction, PodmanQuadletAction } from '#lib/types/ui/podman.js';
 import { transformPaginationParams } from '#lib/utils/tables.js';
 
 import BaseAPIService, { type APIRequestConfig } from './api-service';
@@ -49,8 +51,12 @@ class PodmanService extends BaseAPIService {
 		return this.handleResponse(this.api.post(`/agents/${environmentId}/podman/autoupdate`, options));
 	}
 
-	async getPods(scope: string, options?: SearchPaginationSortRequest, config?: APIRequestConfig): Promise<Paginated<Pod>> {
-		const res = await this.api.get<Paginated<Pod>>(`/agents/${scope}/podman/pods`, {
+	async getPods(
+		scope: string,
+		options?: SearchPaginationSortRequest,
+		config?: APIRequestConfig
+	): Promise<PaginatedPod> {
+		const res = await this.api.get<PaginatedPod>(`/agents/${scope}/podman/pods`, {
 			...config,
 			params: transformPaginationParams(options)
 		});
@@ -73,9 +79,16 @@ class PodmanService extends BaseAPIService {
 		return this.handleResponse(this.api.post(`/agents/${environmentId}/podman/pods/prune`, {}, config));
 	}
 
-	async podAction(podId: string, action: PodmanPodAction, environmentId: string, request: PodActionRequest = {}): Promise<void> {
+	async podAction(
+		podId: string,
+		action: PodmanPodActionAction,
+		environmentId: string,
+		request: PodActionRequest = {}
+	): Promise<void> {
 		await this.handleResponse(
-			this.api.post(`/agents/${environmentId}/podman/pods/${encodeURIComponent(podId)}`, request, { params: { action } })
+			this.api.post(`/agents/${environmentId}/podman/pods/${encodeURIComponent(podId)}`, request, {
+				params: { action }
+			})
 		);
 	}
 
@@ -89,8 +102,8 @@ class PodmanService extends BaseAPIService {
 		scope: string,
 		options?: SearchPaginationSortRequest,
 		config?: APIRequestConfig
-	): Promise<Paginated<QuadletDetail>> {
-		const res = await this.api.get<Paginated<QuadletDetail>>(`/agents/${scope}/podman/quadlets`, {
+	): Promise<PaginatedQuadletDetail> {
+		const res = await this.api.get<PaginatedQuadletDetail>(`/agents/${scope}/podman/quadlets`, {
 			...config,
 			params: transformPaginationParams(options)
 		});
@@ -102,7 +115,9 @@ class PodmanService extends BaseAPIService {
 	}
 
 	async getQuadletFile(name: string, environmentId: string): Promise<QuadletFile> {
-		return this.handleResponse(this.api.get(`/agents/${environmentId}/podman/quadlets/${encodeURIComponent(name)}/file`));
+		return this.handleResponse(
+			this.api.get(`/agents/${environmentId}/podman/quadlets/${encodeURIComponent(name)}/file`)
+		);
 	}
 
 	async previewQuadlet(
@@ -116,22 +131,34 @@ class PodmanService extends BaseAPIService {
 	}
 
 	async getQuadletJournal(name: string, environmentId: string): Promise<string> {
-		return this.handleResponse(this.api.get(`/agents/${environmentId}/podman/quadlets/${encodeURIComponent(name)}/journal`));
+		return this.handleResponse(
+			this.api.get(`/agents/${environmentId}/podman/quadlets/${encodeURIComponent(name)}/journal`)
+		);
 	}
 
 	async installQuadlet(request: QuadletInstallRequest, environmentId: string): Promise<QuadletInstallReport> {
 		return this.handleResponse(this.api.post(`/agents/${environmentId}/podman/quadlets`, request));
 	}
 
-	async updateQuadlet(name: string, request: QuadletUpdateRequest, environmentId: string): Promise<QuadletInstallReport> {
-		return this.handleResponse(this.api.put(`/agents/${environmentId}/podman/quadlets/${encodeURIComponent(name)}`, request));
+	async updateQuadlet(
+		name: string,
+		request: QuadletUpdateRequest,
+		environmentId: string
+	): Promise<QuadletInstallReport> {
+		return this.handleResponse(
+			this.api.put(`/agents/${environmentId}/podman/quadlets/${encodeURIComponent(name)}`, request)
+		);
 	}
 
 	async removeQuadlet(name: string, environmentId: string): Promise<QuadletRemoveReport> {
 		return this.handleResponse(this.api.delete(`/agents/${environmentId}/podman/quadlets/${encodeURIComponent(name)}`));
 	}
 
-	async quadletAction(name: string, action: PodmanQuadletAction, environmentId: string): Promise<PodmanUnitStatus> {
+	async quadletAction(
+		name: string,
+		action: PodmanQuadletActionAction,
+		environmentId: string
+	): Promise<PodmanUnitStatus> {
 		return this.handleResponse(
 			this.api.post(`/agents/${environmentId}/podman/quadlets/${encodeURIComponent(name)}`, {}, { params: { action } })
 		);
@@ -153,8 +180,8 @@ class PodmanService extends BaseAPIService {
 		scope: string,
 		options?: SearchPaginationSortRequest,
 		config?: APIRequestConfig
-	): Promise<Paginated<PodmanSecret>> {
-		const res = await this.api.get<Paginated<PodmanSecret>>(`/agents/${scope}/podman/secrets`, {
+	): Promise<PaginatedPodmanSecret> {
+		const res = await this.api.get<PaginatedPodmanSecret>(`/agents/${scope}/podman/secrets`, {
 			...config,
 			params: transformPaginationParams(options)
 		});
@@ -170,11 +197,15 @@ class PodmanService extends BaseAPIService {
 	}
 
 	async updateSecret(name: string, request: PodmanSecretUpdateRequest, environmentId: string): Promise<PodmanSecret> {
-		return this.handleResponse(this.api.put(`/agents/${environmentId}/podman/secrets/${encodeURIComponent(name)}`, request));
+		return this.handleResponse(
+			this.api.put(`/agents/${environmentId}/podman/secrets/${encodeURIComponent(name)}`, request)
+		);
 	}
 
 	async removeSecret(secretId: string, environmentId: string): Promise<void> {
-		await this.handleResponse(this.api.delete(`/agents/${environmentId}/podman/secrets/${encodeURIComponent(secretId)}`));
+		await this.handleResponse(
+			this.api.delete(`/agents/${environmentId}/podman/secrets/${encodeURIComponent(secretId)}`)
+		);
 	}
 }
 

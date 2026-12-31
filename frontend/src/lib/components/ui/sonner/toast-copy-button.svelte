@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
+	import { CopyButton } from '@getarcaneapp/ui/copy-button';
 
 	let text = $state('');
 </script>
@@ -8,7 +8,8 @@
 	role="presentation"
 	class="shrink-0"
 	onclickcapture={(event) => {
-		text = event.currentTarget.closest('[data-sonner-toast]')?.querySelector<HTMLElement>('[data-content]')?.innerText ?? '';
+		text =
+			event.currentTarget.closest('[data-sonner-toast]')?.querySelector<HTMLElement>('[data-content]')?.innerText ?? '';
 	}}
 >
 	<CopyButton {text} tabindex={0} />

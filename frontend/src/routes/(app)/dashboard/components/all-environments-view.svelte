@@ -1,22 +1,33 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import * as Alert from '@getarcaneapp/ui/alert';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as ArcaneTooltip from '@getarcaneapp/ui/arcane-tooltip';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
+	import { IsMobile } from '@getarcaneapp/ui/hooks/is-mobile';
+	import { cn } from '@getarcaneapp/ui/utils';
 	import { createQueries, createQuery, hashKey } from '@tanstack/svelte-query';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { MediaQuery } from 'svelte/reactivity';
 
 	import { type ActionButton } from '#lib/components/action-button-group/index.js';
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import { DataTableViewOptions } from '#lib/components/arcane-table/index.js';
-	import * as ArcaneTooltip from '#lib/components/arcane-tooltip/index.js';
 	import PruneConfirmationDialog from '#lib/components/dialogs/prune-confirmation-dialog.svelte';
+	import PluginFrame from '#lib/components/plugins/plugin-frame.svelte';
 	import RetryBoundary from '#lib/components/retry-boundary.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
+	import { EmptyState } from '#lib/components/states/index.js';
+	import { usePluginHooks } from '#lib/hooks/use-plugins.svelte.js';
 	import { useUnsavedChangesGuard } from '#lib/hooks/use-unsaved-changes-guard.svelte.js';
-	import { AddIcon, AlertIcon, InspectIcon, LayoutGridIcon, LayoutListIcon, ResetIcon } from '#lib/icons/index.js';
+	import {
+		AddIcon,
+		AlertIcon,
+		EnvironmentsIcon,
+		InspectIcon,
+		LayoutGridIcon,
+		LayoutListIcon,
+		ResetIcon
+	} from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { apiKeyListQuery } from '#lib/query/api-keys.js';
 	import { containerListQuery } from '#lib/query/containers.js';
@@ -39,17 +50,19 @@
 	import { systemService } from '#lib/services/system-service.js';
 	import { activityStore } from '#lib/stores/activity.store.svelte.js';
 	import settingsStore from '#lib/stores/config-store.svelte.js';
-	import { environmentStore, isLocalDockerDisabled, type EnvironmentRef } from '#lib/stores/environment.store.svelte.js';
+	import { environmentStore, isLocalDockerDisabled } from '#lib/stores/environment.store.svelte.js';
 	import { featureStore } from '#lib/stores/features.store.svelte.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
-	import type { Environment } from '#lib/types/environment.js';
-	import type { Settings } from '#lib/types/settings.js';
-	import type { PruneAllRequest } from '#lib/types/system.js';
+	import type {
+		Environment,
+		EnvironmentFailure,
+		EnvironmentRef,
+		PruneAllRequest,
+		Settings,
+		VersionInfo
+	} from '#lib/types/api.js';
 	import type { DashboardEnvironmentCardState, DashboardEnvironmentOverview } from '#lib/types/ui/dashboard.js';
-	import type { PruneType } from '#lib/types/ui/system.js';
 	import type { BuiltinDashboardWidgetType } from '#lib/types/ui/user.js';
-	import type { VersionInfo } from '#lib/types/version.js';
-	import { cn } from '#lib/utils.js';
 	import { activityToastOptions, extractActivityId } from '#lib/utils/activity-toast.js';
 	import { extractApiErrorMessage, handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { hasAnyPermission, hasPermission } from '#lib/utils/auth.js';
@@ -57,7 +70,6 @@
 		addDashboardWidget,
 		DASHBOARD_WIDGET_TYPES,
 		type DashboardWidget,
-		defaultDashboardLayout,
 		type EnvironmentsLayoutOptions,
 		MAX_DASHBOARD_WIDGETS,
 		resolveDashboardLayout,
@@ -65,7 +77,7 @@
 		showWidget
 	} from '#lib/utils/dashboard-layout.js';
 	import { isEnvironmentOnline } from '#lib/utils/docker.js';
-	import { readableEnvironments, readEachEnvironment, type EnvironmentFailure } from '#lib/utils/environments.js';
+	import { readableEnvironments, readEachEnvironment } from '#lib/utils/environments.js';
 	import { parseInstant, withOccurrenceKeys } from '#lib/utils/formatting.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 	import { saveUserPreferences, tablePreferencesState, userPreferenceState } from '#lib/utils/user-preferences.js';
@@ -139,10 +151,12 @@
 	let isRefreshing = $state(false);
 	let isPruneDialogOpen = $state(false);
 	let pruneTargetId = $state<string | null>(null);
-	let pruneDefaults = $state<Partial<Settings> | null>(null);
+	let pruneDefaults = $state.raw<Partial<Settings> | null>(null);
 	let pruneDefaultsLoadingId = $state<string | null>(null);
 	let pruningEnvironmentId = $state<string | null>(null);
 	let pruneRunning = $state(false);
+	let pruneRefreshing = $state(false);
+	let pendingPruneIds: string[] = [];
 	const liveStats = new DashboardLiveStats();
 	const upgradeDialogOpenById = $state<Record<string, boolean>>({});
 	const upgradeDialogUpgradingById = $state<Record<string, boolean>>({});
@@ -168,7 +182,9 @@
 			.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id))
 			.map((environment) => ({ environment }));
 	});
-	const loadableEnvironmentCards = $derived(environmentCards.filter(({ environment }) => shouldLoadEnvironment(environment)));
+	const loadableEnvironmentCards = $derived(
+		environmentCards.filter(({ environment }) => shouldLoadEnvironment(environment))
+	);
 	const loadableEnvironmentIds = $derived(new Set(loadableEnvironmentCards.map(({ environment }) => environment.id)));
 
 	const isMobile = new IsMobile();
@@ -192,7 +208,9 @@
 				id: 'risk',
 				label: m.risk(),
 				align: 'text-right',
-				available: environmentTableRows.some((row) => featureStore.isEnabled('vulnerabilityManagement', row.environment.id))
+				available: environmentTableRows.some((row) =>
+					featureStore.isEnabled('vulnerabilityManagement', row.environment.id)
+				)
 			},
 			{ id: 'reclaimable', label: m.reclaimable(), align: 'text-right' },
 			{ id: 'temperature', label: m.temperature(), align: 'text-center' },
@@ -207,12 +225,16 @@
 	function toggleTableField(id: string) {
 		tablePrefs.current = {
 			...tablePrefs.current,
-			hiddenColumns: hiddenColumns.includes(id) ? hiddenColumns.filter((column) => column !== id) : [...hiddenColumns, id]
+			hiddenColumns: hiddenColumns.includes(id)
+				? hiddenColumns.filter((column) => column !== id)
+				: [...hiddenColumns, id]
 		};
 	}
 
 	const boardViewPref = userPreferenceState('dashboardEnvironmentsView', 'table');
-	const boardView = $derived(resolveEnvironmentsBoardView(boardViewPref.current, environmentCards.length, isMobile.current));
+	const boardView = $derived(
+		resolveEnvironmentsBoardView(boardViewPref.current, environmentCards.length, isMobile.current)
+	);
 	const environmentsLayout = $derived<EnvironmentsLayoutOptions>({
 		view: boardView,
 		cardColumns: hasTwoCardColumns.current ? 2 : 1
@@ -221,14 +243,34 @@
 	let editingLayout = $state(false);
 	let draftLayout = $state.raw<DashboardWidget[]>([]);
 	let editBaselineLayout = $state.raw<DashboardWidget[]>([]);
+	const pluginHooks = usePluginHooks();
+	const pluginWidgets = $derived(
+		pluginHooks.at('dashboard.widget').map((entry) => ({ ...entry, id: `plugin:${entry.plugin.id}` }))
+	);
+	const availablePlugins = $derived(pluginHooks.pending ? undefined : pluginWidgets);
 	const savedLayout = $derived(
-		resolveDashboardLayout(userStore.current?.preferences?.dashboardLayout, environmentCards.length, environmentsLayout)
+		resolveDashboardLayout(
+			userStore.current?.preferences?.dashboardLayout,
+			environmentCards.length,
+			environmentsLayout,
+			availablePlugins
+		)
 	);
 	const layout = $derived(editingLayout ? draftLayout : savedLayout);
-	const hiddenWidgets = $derived(layout.filter((widget) => widget.hidden && !DASHBOARD_WIDGET_TYPES[widget.type].multi));
+	// Keeps the place of plugins that are unavailable or filtered out. Last, so the widget limit drops them first.
+	const unavailablePlugins = $derived(
+		(userStore.current?.preferences?.dashboardLayout ?? []).filter(
+			(widget) => widget.type === 'plugin' && !layout.some((entry) => entry.id === widget.id)
+		)
+	);
+	const hiddenWidgets = $derived(
+		layout.filter((widget) => widget.hidden && !DASHBOARD_WIDGET_TYPES[widget.type].multi)
+	);
 	const widgetLimitReached = $derived(draftLayout.length >= MAX_DASHBOARD_WIDGETS);
 	let widgetSheet = $state<WidgetSheet>();
-	const layoutHasChanges = $derived(editingLayout && JSON.stringify(draftLayout) !== JSON.stringify(editBaselineLayout));
+	const layoutHasChanges = $derived(
+		editingLayout && JSON.stringify(draftLayout) !== JSON.stringify(editBaselineLayout)
+	);
 	useUnsavedChangesGuard(() => layoutHasChanges);
 	const visibleWidgets = $derived(new Set(layout.filter((widget) => !widget.hidden).map((widget) => widget.type)));
 
@@ -240,7 +282,9 @@
 		return readableEnvironments(permission).filter((environment) => loadableEnvironmentIds.has(environment.id));
 	}
 
-	function byEnvironmentId<C>(result: { byEnvironment: { environment: EnvironmentRef; data: C }[] } | undefined): Map<string, C> {
+	function byEnvironmentId<C>(
+		result: { byEnvironment: { environment: EnvironmentRef; data: C }[] } | undefined
+	): Map<string, C> {
 		return new Map((result?.byEnvironment ?? []).map(({ environment, data }) => [environment.id, data]));
 	}
 
@@ -326,7 +370,9 @@
 	});
 
 	const eventsQuery = createQuery(() => {
-		const options = dashboardRecentEventsQuery(userStore.hasPermission('events:list') ? loadableEnvironments('events:list') : []);
+		const options = dashboardRecentEventsQuery(
+			userStore.hasPermission('events:list') ? loadableEnvironments('events:list') : []
+		);
 		return {
 			...options,
 			enabled: anyWidgetVisible(ATTENTION_WIDGETS),
@@ -345,7 +391,9 @@
 
 	const diskUsageQuery = createQuery(() => {
 		const options = dashboardDiskUsageQuery(
-			loadableEnvironments('system:read').filter((environment) => featureStore.isEnabled('dockerDiskUsage', environment.id))
+			loadableEnvironments('system:read').filter((environment) =>
+				featureStore.isEnabled('dockerDiskUsage', environment.id)
+			)
 		);
 		return {
 			...options,
@@ -355,7 +403,9 @@
 	});
 
 	const statsEnvironments = $derived(
-		loadableEnvironments('containers:read').filter((environment) => featureStore.isEnabled('containerStats', environment.id))
+		loadableEnvironments('containers:read').filter((environment) =>
+			featureStore.isEnabled('containerStats', environment.id)
+		)
 	);
 	const topMemoryQuery = createQuery(() => {
 		const environments = statsEnvironments;
@@ -481,7 +531,11 @@
 	);
 
 	function isEnvironmentCountsLoading(environmentId: string): boolean {
-		return loadableEnvironmentIds.has(environmentId) && !containersByEnvironment.has(environmentId) && containersQuery.isFetching;
+		return (
+			loadableEnvironmentIds.has(environmentId) &&
+			!containersByEnvironment.has(environmentId) &&
+			containersQuery.isFetching
+		);
 	}
 
 	const boardSummaryLoading = $derived(loadableEnvironmentIds.size > 0 && containersQuery.isPending);
@@ -532,7 +586,7 @@
 			placement: 'primary',
 			iconOnly: true,
 			label: m.common_view_details(),
-			onclick: () => void goto(resolve('/(app)/agents/[id]', { id: item.environment.id })),
+			href: resolve('/(app)/agents/[id]', { id: item.environment.id }),
 			icon: InspectIcon
 		});
 
@@ -562,7 +616,7 @@
 	const activityGroups = $derived(
 		collapseActivities(
 			activityStore.activities.filter((activity) =>
-				shownEnvironmentIds.has(activity.sourceEnvironmentId || activity.environmentId)
+				shownEnvironmentIds.has(activity.sourceEnvironmentId || activity.environmentId || '')
 			)
 		)
 	);
@@ -588,10 +642,14 @@
 			activityGroups,
 			expiringApiKeys,
 			versions: new Map(
-				[...overviewById.values()].flatMap((item) => (item.versionInfo ? [[item.environment.id, item.versionInfo] as const] : []))
+				[...overviewById.values()].flatMap((item) =>
+					item.versionInfo ? [[item.environment.id, item.versionInfo] as const] : []
+				)
 			),
 			upgradable: new Set(
-				environmentCards.map(({ environment }) => environment.id).filter((environmentId) => canUpgradeEnvironment(environmentId))
+				environmentCards
+					.map(({ environment }) => environment.id)
+					.filter((environmentId) => canUpgradeEnvironment(environmentId))
 			),
 			now: Temporal.Now.instant()
 		})
@@ -628,7 +686,9 @@
 					podCount: loadedItem.podCount ?? null,
 					updates: loadedItem.updates,
 					reclaimable: diskUsageEntry ? totalReclaimableBytes(diskUsageEntry) : null,
-					reclaimableLoading: loadableEnvironmentIds.has(environment.id) && (diskUsageQuery.isFetching || pruneRunning),
+					reclaimableLoading:
+						loadableEnvironmentIds.has(environment.id) &&
+						(diskUsageLoading || (diskUsageQuery.isPlaceholderData && !diskUsageEntry)),
 					risk: risk ? { score: risk.riskScore, band: risk.riskBand, status: risk.scoreStatus } : null,
 					versionText: vInfo ? vInfo.displayVersion || vInfo.currentTag || vInfo.currentVersion || 'unknown' : null,
 					updateAvailable: !!vInfo?.updateAvailable,
@@ -638,7 +698,8 @@
 			.sort(
 				(a, b) =>
 					Number(a.online) - Number(b.online) ||
-					(attentionCountByEnvironment.get(b.environment.id) ?? 0) - (attentionCountByEnvironment.get(a.environment.id) ?? 0) ||
+					(attentionCountByEnvironment.get(b.environment.id) ?? 0) -
+						(attentionCountByEnvironment.get(a.environment.id) ?? 0) ||
 					a.environment.name.localeCompare(b.environment.name, undefined, { sensitivity: 'base' })
 			);
 	});
@@ -650,10 +711,16 @@
 	});
 
 	const offlineEnvironments = $derived(
-		environmentCards.filter(({ environment }) => !isEnvironmentOnline(environment)).map(({ environment }) => environment)
+		environmentCards
+			.filter(({ environment }) => !isEnvironmentOnline(environment))
+			.map(({ environment }) => environment)
 	);
 	const diskUsage = $derived(diskUsageQuery.data?.byEnvironment ?? []);
 	const diskUsageFailures = $derived(diskUsageQuery.data?.failedEnvironments ?? []);
+	const diskUsageLoading = $derived(
+		loadableEnvironmentIds.size > 0 &&
+			(pruneRunning || pruneRefreshing || (diskUsageQuery.isFetching && (isRefreshing || diskUsage.length === 0)))
+	);
 
 	function handleAttentionAction(item: AttentionItem) {
 		if (item.target.kind === 'upgrade') {
@@ -713,21 +780,28 @@
 		}
 	}
 
-	onMount(() => {
-		let finishedPrunes: Set<string> | undefined;
-		return activityStore.subscribeActivities((activities) => {
+	onMount(() =>
+		activityStore.subscribeActivities((activities) => {
 			const prunes = activities.filter(
 				(activity) =>
-					activity.type === 'system_prune' && shownEnvironmentIds.has(activity.sourceEnvironmentId || activity.environmentId)
+					activity.type === 'system_prune' &&
+					shownEnvironmentIds.has(activity.sourceEnvironmentId || activity.environmentId || '')
 			);
-			const finished = new Set(
-				prunes.filter((activity) => activity.status !== 'queued' && activity.status !== 'running').map((activity) => activity.id)
-			);
-			pruneRunning = finished.size < prunes.length;
-			if (finishedPrunes && [...finished].some((id) => !finishedPrunes?.has(id))) void diskUsageQuery.refetch();
-			finishedPrunes = finished;
-		});
-	});
+			const running = prunes
+				.filter((activity) => activity.status === 'queued' || activity.status === 'running')
+				.map((activity) => activity.id);
+			const finished = prunes
+				.map((activity) => activity.id)
+				.filter((id) => pendingPruneIds.includes(id) && !running.includes(id));
+			pendingPruneIds = [...new Set([...pendingPruneIds, ...running])].filter((id) => !finished.includes(id));
+			pruneRunning = running.length > 0;
+			if (pruneRunning || finished.length === 0) return;
+			pruneRefreshing = true;
+			void diskUsageQuery.refetch().finally(() => {
+				pruneRefreshing = false;
+			});
+		})
+	);
 
 	function closePruneDialog() {
 		if (pruningEnvironmentId) {
@@ -740,14 +814,14 @@
 	}
 
 	async function confirmPrune(pruneRequest: PruneAllRequest) {
-		const selectedTypes = Object.keys(pruneRequest) as PruneType[];
+		const selectedTypes = Object.keys(pruneRequest) as (keyof PruneAllRequest)[];
 		const targetId = pruneTargetId;
 		const targets = prunableEnvironments.filter((item) => targetId === 'all' || item.environment.id === targetId);
 		if (!targetId || pruningEnvironmentId || selectedTypes.length === 0 || targets.length === 0) {
 			return;
 		}
 
-		const typeLabels: Record<PruneType, string> = {
+		const typeLabels: Record<keyof PruneAllRequest, string> = {
 			containers: m.prune_stopped_containers(),
 			images: m.prune_unused_images(),
 			networks: m.unused_networks(),
@@ -775,8 +849,10 @@
 					isPruneDialogOpen = false;
 					pruneTargetId = null;
 					pruneDefaults = null;
+					const activityId = extractActivityId(data);
+					if (activityId) pendingPruneIds.push(activityId);
 					toast.success(successMessage, {
-						...activityToastOptions(extractActivityId(data)),
+						...activityToastOptions(activityId),
 						description: target.environment.name
 					});
 				}
@@ -800,6 +876,7 @@
 		let failures = [extractApiErrorMessage(result.error)];
 		if (result.error === null) {
 			succeeded = result.data.byEnvironment.length;
+			pendingPruneIds.push(...result.data.byEnvironment.flatMap(({ data }) => data.activityId ?? []));
 			failures = result.data.failedEnvironments.map(({ environment, message }) => `${environment.name}: ${message}`);
 		}
 		if (succeeded > 0) {
@@ -835,7 +912,7 @@
 
 <div class="flex flex-col gap-4">
 	<header class="flex flex-wrap items-start justify-between gap-4">
-		<h1 class="min-w-0 text-2xl font-semibold tracking-tight">{heroGreeting}</h1>
+		<h1 class="min-w-0 text-2xl font-semibold">{heroGreeting}</h1>
 
 		<div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
 			{#if editingLayout}
@@ -850,7 +927,7 @@
 							<DropdownMenu.Group>
 								{#each hiddenWidgets as widget (widget.id)}
 									<DropdownMenu.Item onclick={() => (draftLayout = showWidget(draftLayout, widget.id))}>
-										{DASHBOARD_WIDGET_TYPES[widget.type].label()}
+										{widget.title || DASHBOARD_WIDGET_TYPES[widget.type].label()}
 									</DropdownMenu.Item>
 								{/each}
 							</DropdownMenu.Group>
@@ -870,7 +947,14 @@
 					action="base"
 					icon={ResetIcon}
 					customLabel={m.reset_to_default()}
-					onclick={() => (draftLayout = defaultDashboardLayout(environmentCards.length, environmentsLayout))}
+					onclick={() =>
+						(draftLayout = resolveDashboardLayout(
+							undefined,
+							environmentCards.length,
+							environmentsLayout,
+							availablePlugins
+						))
+					}
 				/>
 				{#if layoutHasChanges}
 					<span class="mx-1 text-xs text-warning-foreground">{m.common_unsaved_changes()}</span>
@@ -889,7 +973,7 @@
 					class="min-w-20 gap-2"
 					disabled={!layoutHasChanges}
 					onClickPromise={async () => {
-						await saveUserPreferences({ dashboardLayout: draftLayout });
+						await saveUserPreferences({ dashboardLayout: [...draftLayout, ...unavailablePlugins] });
 						editingLayout = false;
 					}}
 				/>
@@ -980,7 +1064,13 @@
 		onConfigure={(widget) => widgetSheet?.show(widget)}
 	>
 		{#snippet widget(item)}
-			{#if item.type === 'healthy' || item.type === 'attentionCount' || item.type === 'updates' || item.type === 'risk' || item.type === 'reclaimableTotal'}
+			{#if
+				item.type === 'healthy' ||
+				item.type === 'attentionCount' ||
+				item.type === 'updates' ||
+				item.type === 'risk' ||
+				item.type === 'reclaimableTotal'
+			}
 				<StatWidget
 					id={item.type}
 					healthy={{
@@ -1001,9 +1091,11 @@
 						loading: riskEnvironments.length > 0 && riskQuery.isPending
 					}}
 					reclaimable={{
-						bytes: diskUsageQuery.isError ? null : diskUsage.reduce((sum, entry) => sum + totalReclaimableBytes(entry.data), 0),
+						bytes: diskUsageQuery.isError
+							? null
+							: diskUsage.reduce((sum, entry) => sum + totalReclaimableBytes(entry.data), 0),
 						environments: diskUsage.length,
-						loading: loadableEnvironmentIds.size > 0 && (diskUsageQuery.isFetching || pruneRunning),
+						loading: diskUsageLoading,
 						failedEnvironments: diskUsageFailures
 					}}
 				/>
@@ -1016,7 +1108,12 @@
 									<DataTableViewOptions fields={tableFields} onToggleField={toggleTableField} />
 								{/if}
 								<div class="inline-flex items-center gap-0.5 rounded-lg border border-border/60 bg-muted/40 p-0.5">
-									{#each [{ view: 'cards' as const, icon: LayoutGridIcon, label: m.dashboard_view_cards() }, { view: 'table' as const, icon: LayoutListIcon, label: m.dashboard_view_table() }] as option (option.view)}
+									{#each
+										[
+											{ view: 'cards' as const, icon: LayoutGridIcon, label: m.dashboard_view_cards() },
+											{ view: 'table' as const, icon: LayoutListIcon, label: m.dashboard_view_table() }
+										] as option (option.view)
+									}
 										<button
 											type="button"
 											title={option.label}
@@ -1036,14 +1133,16 @@
 						{/if}
 					{/snippet}
 					{#if environmentCards.length === 0}
-						<div class="rounded-xl border border-dashed border-border/60 px-4 py-8 text-center">
-							<p class="text-sm text-muted-foreground">{m.dashboard_all_no_visible_environments()}</p>
-							{#if isLocalDockerDisabled(environmentStore.getLocalEnvironment())}
-								<a href={resolve('/(app)/agents')} class="mt-2 inline-block text-sm underline underline-offset-4">
-									{m.local_docker_disabled_add_agent()}
-								</a>
-							{/if}
-						</div>
+						{#snippet addAgentLink()}
+							<a href={resolve('/(app)/agents')} class="text-sm underline underline-offset-4">
+								{m.local_docker_disabled_add_agent()}
+							</a>
+						{/snippet}
+						<EmptyState
+							icon={EnvironmentsIcon}
+							title={m.dashboard_all_no_visible_environments()}
+							children={isLocalDockerDisabled(environmentStore.getLocalEnvironment()) ? addAgentLink : undefined}
+						/>
 					{:else if boardView === 'table'}
 						<EnvironmentsTable
 							rows={environmentTableRows}
@@ -1067,7 +1166,11 @@
 					onAction={handleAttentionAction}
 				/>
 			{:else if item.type === 'activity'}
-				<ActivityList groups={recentActivityGroups} loading={activityStore.loading} unavailable={activityStore.streamError} />
+				<ActivityList
+					groups={recentActivityGroups}
+					loading={activityStore.loading}
+					unavailable={activityStore.streamError}
+				/>
 			{:else if item.type === 'jobs'}
 				<UpcomingJobs
 					jobs={environmentJobs}
@@ -1077,7 +1180,7 @@
 			{:else if item.type === 'reclaimable'}
 				<ReclaimableSpace
 					usage={diskUsage}
-					loading={(diskUsageQuery.isFetching || pruneRunning) && loadableEnvironmentIds.size > 0}
+					loading={diskUsageLoading}
 					failed={diskUsageQuery.isError}
 					failedEnvironments={diskUsageFailures}
 					onPrune={prunableEnvironments.length > 0 ? () => void openPruneDialog('all') : undefined}
@@ -1094,6 +1197,15 @@
 					loading={topNetworkQuery.isPending && loadableEnvironmentIds.size > 0}
 					failed={topNetworkQuery.isError}
 				/>
+			{:else if item.type === 'plugin'}
+				{const entry = $derived(pluginWidgets.find((widget) => widget.id === item.id))}
+				<DashboardPanel title={item.title || m.docker_info_plugins_section()}>
+					{#if entry}
+						<PluginFrame environments={entry.environments} plugin={entry.plugin} target={entry.target} />
+					{:else}
+						<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
+					{/if}
+				</DashboardPanel>
 			{:else}
 				<CustomWidget widget={item} {environmentCard} />
 			{/if}
@@ -1102,7 +1214,9 @@
 </div>
 
 {#each environmentCards as { environment } (environment.id)}
-	{const versionInfo = $derived(overviewById.get(environment.id)?.versionInfo ?? (debugUpgrade ? DEBUG_VERSION_INFO : null))}
+	{const versionInfo = $derived(
+		overviewById.get(environment.id)?.versionInfo ?? (debugUpgrade ? DEBUG_VERSION_INFO : null)
+	)}
 	{#if versionInfo && (versionInfo.updateAvailable || debugUpgrade)}
 		<EnvironmentUpgradeAction
 			{environment}
@@ -1125,7 +1239,7 @@
 			draftLayout = draftLayout.map((entry) => (entry.id === id ? { ...widget, id } : entry));
 			return;
 		}
-		await saveUserPreferences({ dashboardLayout: addDashboardWidget(draftLayout, widget) });
+		await saveUserPreferences({ dashboardLayout: [...addDashboardWidget(draftLayout, widget), ...unavailablePlugins] });
 		editBaselineLayout = savedLayout;
 		draftLayout = savedLayout;
 	}}

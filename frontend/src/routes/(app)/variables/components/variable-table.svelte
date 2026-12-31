@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import { CopyButton } from '@getarcaneapp/ui/copy-button';
+
 	import ArcaneTable from '#lib/components/arcane-table/arcane-table.svelte';
 	import ActionMenuItem from '#lib/components/arcane-table/cells/action-menu-item.svelte';
 	import CreatedAtCell from '#lib/components/arcane-table/cells/created-at-cell.svelte';
@@ -8,14 +11,12 @@
 	import type { ColumnSpec, MobileFieldVisibility } from '#lib/components/arcane-table/index.js';
 	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
 	import IfPermitted from '#lib/components/if-permitted.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
+	import { EmptyState } from '#lib/components/states/index.js';
 	import { VariableIcon, LockIcon, EditIcon, ClockIcon, GlobeIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { GlobalVariable } from '#lib/types/env.js';
-	import type { Environment } from '#lib/types/environment.js';
-	import { GLOBAL_SCOPE } from '#lib/types/role.js';
+	import type { Environment, GlobalVariable } from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
+	import { GLOBAL_SCOPE } from '#lib/types/ui/role.js';
 	import { formatDateTime } from '#lib/utils/formatting.js';
 
 	import InjectedBadge from './injected-badge.svelte';
@@ -39,8 +40,8 @@
 		onDelete: (variable: GlobalVariable) => void;
 	} = $props();
 
-	let requestOptions = $state<SearchPaginationSortRequest>({ pagination: { page: 1, limit: 20 } });
-	let mobileFieldVisibility = $state<MobileFieldVisibility>({});
+	let requestOptions = $state.raw<SearchPaginationSortRequest>({ pagination: { page: 1, limit: 20 } });
+	let mobileFieldVisibility = $state.raw<MobileFieldVisibility>({});
 
 	const canMutateVariables = $derived(hasVariableMutatePermission());
 
@@ -56,7 +57,8 @@
 		if (query) {
 			list = variables.filter(
 				(variable) =>
-					variable.key.toLowerCase().includes(query) || (!variable.isSecret && variable.value.toLowerCase().includes(query))
+					variable.key.toLowerCase().includes(query) ||
+					(!variable.isSecret && variable.value.toLowerCase().includes(query))
 			);
 		}
 
@@ -83,11 +85,11 @@
 </script>
 
 {#if variables.length === 0}
-	<div class="flex flex-col items-center justify-center py-12 text-sm text-muted-foreground">
-		<VariableIcon class="mb-3 size-10 opacity-40" />
-		<p class="font-medium">{m.variables_no_variables_title()}</p>
-		<p class="mt-1">{m.variables_no_variables_description()}</p>
-	</div>
+	<EmptyState
+		icon={VariableIcon}
+		title={m.variables_no_variables_title()}
+		description={m.variables_no_variables_description()}
+	/>
 {:else}
 	<ArcaneTable
 		persistKey="arcane-variables-table"

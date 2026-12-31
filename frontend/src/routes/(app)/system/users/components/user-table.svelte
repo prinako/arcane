@@ -1,4 +1,7 @@
 <script lang="ts">
+	import * as ArcaneTooltip from '@getarcaneapp/ui/arcane-tooltip';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
@@ -6,20 +9,20 @@
 	import type { ColumnSpec, MobileFieldVisibility } from '#lib/components/arcane-table/index.js';
 	import { UniversalMobileCard } from '#lib/components/arcane-table/index.js';
 	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
-	import * as ArcaneTooltip from '#lib/components/arcane-tooltip/index.js';
 	import IfPermitted from '#lib/components/if-permitted.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { UserIcon, TrashIcon, EditIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { userService } from '#lib/services/user-service.js';
 	import settingsStore from '#lib/stores/config-store.svelte.js';
-	import type { Paginated } from '#lib/types/base.js';
-	import type { Role } from '#lib/types/role.js';
-	import { BUILT_IN_ROLE_ADMIN, BUILT_IN_ROLE_EDITOR, BUILT_IN_ROLE_DEPLOYER, BUILT_IN_ROLE_VIEWER } from '#lib/types/role.js';
+	import type { PaginatedUser, Role, User } from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
-	import type { User } from '#lib/types/user.js';
+	import {
+		BUILT_IN_ROLE_ADMIN,
+		BUILT_IN_ROLE_DEPLOYER,
+		BUILT_IN_ROLE_EDITOR,
+		BUILT_IN_ROLE_VIEWER
+	} from '#lib/types/ui/role.js';
 	import { bulkConfirmAndRun, confirmAndRun } from '#lib/utils/bulk-actions.js';
 
 	import { removeSelectedAction } from '../../remove-selected-action.js';
@@ -32,7 +35,7 @@
 		onRetry,
 		onEditUser
 	}: {
-		users: Paginated<User>;
+		users: PaginatedUser;
 		selectedIds: string[];
 		requestOptions: SearchPaginationSortRequest;
 		roles: Role[];
@@ -75,7 +78,8 @@
 			run: (userId) => userService.delete(userId),
 			messages: {
 				success: (count) => m.common_bulk_delete_success({ count, resource: m.users_title() }),
-				partial: (success, total, failed) => m.common_bulk_delete_partial({ success, total, failed, resource: m.users_title() }),
+				partial: (success, total, failed) =>
+					m.common_bulk_delete_partial({ success, total, failed, resource: m.users_title() }),
 				failure: () => m.common_bulk_delete_failed({ count: ids.length, resource: m.users_title() })
 			},
 			setLoading: (loading) => (isLoading.removing = loading),
@@ -178,7 +182,7 @@
 		})
 	]);
 
-	let mobileFieldVisibility = $state<Record<string, boolean>>({});
+	let mobileFieldVisibility = $state.raw<Record<string, boolean>>({});
 </script>
 
 {#snippet UsernameCell({ item }: { item: User })}
@@ -220,7 +224,13 @@
 	</div>
 {/snippet}
 
-{#snippet UserMobileCardSnippet({ item, mobileFieldVisibility }: { item: User; mobileFieldVisibility: MobileFieldVisibility })}
+{#snippet UserMobileCardSnippet({
+	item,
+	mobileFieldVisibility
+}: {
+	item: User;
+	mobileFieldVisibility: MobileFieldVisibility;
+})}
 	<UniversalMobileCard
 		{item}
 		icon={{ component: UserIcon, variant: 'blue' }}

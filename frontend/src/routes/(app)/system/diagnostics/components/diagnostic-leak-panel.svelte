@@ -1,13 +1,14 @@
 <script lang="ts">
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import * as CodeBlock from '#lib/components/ui/code-block/index.js';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as CodeBlock from '@getarcaneapp/ui/code-block';
+	import { cn } from '@getarcaneapp/ui/utils';
+
 	import { AlertIcon, DownloadIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { diagnosticsService } from '#lib/services/diagnostics-service.js';
 	import { LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
-	import { GLOBAL_SCOPE } from '#lib/types/role.js';
-	import type { GoroutineLeakReport } from '#lib/types/system.js';
-	import { cn } from '#lib/utils.js';
+	import type { GoroutineLeakReport } from '#lib/types/api.js';
+	import { GLOBAL_SCOPE } from '#lib/types/ui/role.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { downloadBlob } from '#lib/utils/browser-download.js';
@@ -84,7 +85,9 @@
 		<div
 			class={cn(
 				'rounded-lg border px-3 py-2 text-sm',
-				hasScan && count > 0 ? 'border-destructive/40 bg-destructive/10 text-destructive' : 'border-border/70 bg-card/10'
+				hasScan && count > 0
+					? 'border-destructive/40 bg-destructive/10 text-destructive'
+					: 'border-border/70 bg-card/10'
 			)}
 		>
 			{#if !hasScan}

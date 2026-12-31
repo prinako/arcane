@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Badge } from '@getarcaneapp/ui/badge';
+
 	import ArcaneTable from '#lib/components/arcane-table/arcane-table.svelte';
 	import type { ColumnSpec } from '#lib/components/arcane-table/arcane-table.types.svelte.js';
 	import UniversalMobileCard from '#lib/components/arcane-table/cards/universal-mobile-card.svelte';
@@ -7,13 +9,12 @@
 	import EnvironmentAlerts from '#lib/components/environment-alerts.svelte';
 	import SegmentToggle from '#lib/components/segment-toggle.svelte';
 	import { EmptyState } from '#lib/components/states/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import MonoCell from '#lib/components/vulnerability/mono-cell.svelte';
 	import { AlertIcon, ArrowDownIcon, ContainersIcon, ImagesIcon, ProjectsIcon, UpdateIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { MergedUpdaterOverview } from '#lib/query/images.js';
+	import type { RecentUpdate, UpdatedResource } from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
-	import type { RecentUpdate, UpdatedResource } from '#lib/types/updater.js';
 	import { ENVIRONMENT_FILTER, environmentFilterIds, type EnvironmentRow } from '#lib/utils/environments.js';
 	import { formatDateTime, formatRelativeTime } from '#lib/utils/formatting.js';
 	import { paginateRows } from '#lib/utils/tables.js';
@@ -32,11 +33,11 @@
 
 	let { overview, days, onDaysChange, onRetry }: Props = $props();
 	let ranking = $state('containers');
-	let rankedOptions = $state<SearchPaginationSortRequest>({
+	let rankedOptions = $state.raw<SearchPaginationSortRequest>({
 		pagination: { page: 1, limit: 20 },
 		sort: { column: 'updates', direction: 'desc' }
 	});
-	let recentOptions = $state<SearchPaginationSortRequest>({
+	let recentOptions = $state.raw<SearchPaginationSortRequest>({
 		pagination: { page: 1, limit: 20 },
 		sort: { column: 'updatedAt', direction: 'desc' }
 	});
@@ -104,7 +105,9 @@
 		}))
 	]);
 	const rankedItems = $derived(localPage(rankedRows, rankedOptions, ['name', 'project', 'environmentName']));
-	const recentItems = $derived(localPage(recentRows, recentOptions, ['name', 'project', 'image', 'error', 'environmentName']));
+	const recentItems = $derived(
+		localPage(recentRows, recentOptions, ['name', 'project', 'image', 'error', 'environmentName'])
+	);
 	const rankedColumns = $derived([
 		...environmentColumns<RankedRow>(),
 		{ accessorKey: 'name', title: projects ? m.project() : m.container(), sortable: true, card: 'title' },
@@ -195,12 +198,27 @@
 		/>
 	</div>
 	{#if !hasActivity}
-		<EmptyState icon={UpdateIcon} title={m.no_updates_applied()} description={m.no_updates_applied_description({ days })} />
+		<EmptyState
+			icon={UpdateIcon}
+			title={m.no_updates_applied()}
+			description={m.no_updates_applied_description({ days })}
+		/>
 	{:else}
 		<div class="grid items-center gap-6 lg:grid-cols-3 lg:gap-12">
 			<div class="space-y-5 tabular-nums">
 				<dl class="flex flex-wrap gap-x-8 gap-y-3">
-					{#each [{ label: m.updates_applied(), count: totals.updated, color: 'bg-primary', help: undefined }, { label: m.common_failed(), count: totals.failed, color: 'bg-destructive', help: undefined }, { label: m.blocked(), count: totals.blocked, color: 'bg-warning', help: m.blocked_by_vulnerability_gate() }] as outcome (outcome.label)}
+					{#each
+						[
+							{ label: m.updates_applied(), count: totals.updated, color: 'bg-primary', help: undefined },
+							{ label: m.common_failed(), count: totals.failed, color: 'bg-destructive', help: undefined },
+							{
+								label: m.blocked(),
+								count: totals.blocked,
+								color: 'bg-warning',
+								help: m.blocked_by_vulnerability_gate()
+							}
+						] as outcome (outcome.label)
+					}
 						<div title={outcome.help}>
 							<dt class="flex items-center gap-2 text-xs text-muted-foreground">
 								<span class={['size-2 rounded-sm', outcome.color]}></span>{outcome.label}
@@ -237,7 +255,9 @@
 							<div class="flex flex-wrap items-center gap-3 font-medium">
 								{failure.name}
 								<EnvironmentCell value={failure.environmentId} />
-								<time datetime={failure.failedAt} class="text-xs text-muted-foreground">{formatDateTime(failure.failedAt)}</time>
+								<time datetime={failure.failedAt} class="text-xs text-muted-foreground">
+									{formatDateTime(failure.failedAt)}
+								</time>
 							</div>
 							<p class="whitespace-pre-wrap text-muted-foreground">{failure.error || m.no_error_recorded()}</p>
 						</li>
@@ -271,9 +291,10 @@
 					selectionDisabled
 				>
 					{#snippet emptyState()}
-						<p class="py-10 text-center text-sm text-muted-foreground">
-							{projects ? m.no_project_updates() : m.no_updates_applied()}
-						</p>
+						<EmptyState
+							icon={projects ? ProjectsIcon : ContainersIcon}
+							title={projects ? m.no_project_updates() : m.no_updates_applied()}
+						/>
 					{/snippet}
 				</ArcaneTable>
 			{/if}
@@ -290,7 +311,7 @@
 				selectionDisabled
 			>
 				{#snippet emptyState()}
-					<p class="py-10 text-center text-sm text-muted-foreground">{m.no_updates_applied()}</p>
+					<EmptyState icon={UpdateIcon} title={m.no_updates_applied()} />
 				{/snippet}
 			</ArcaneTable>
 		</section>

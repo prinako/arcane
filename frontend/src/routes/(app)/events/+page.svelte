@@ -9,10 +9,9 @@
 	import { eventListQuery, eventStatsQuery } from '#lib/query/events.js';
 	import { eventService } from '#lib/services/event-service.js';
 	import { environmentStore } from '#lib/stores/environment.store.svelte.js';
-	import type { Paginated } from '#lib/types/base.js';
-	import type { Event, EventSeverityCounts } from '#lib/types/event.js';
-	import { GLOBAL_SCOPE } from '#lib/types/role.js';
+	import type { EventSeverityCounts, PaginatedEvent } from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
+	import { GLOBAL_SCOPE } from '#lib/types/ui/role.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { bulkConfirmAndRun, confirmAndRun } from '#lib/utils/bulk-actions.js';
 
@@ -28,8 +27,8 @@
 
 	// The page and the selection only hold under the environment filter they were made in:
 	// an old page can lie past the end of the new filter, and old selected rows are not shown.
-	let request = $state(untrack(() => ({ environmentKey, options: data.eventRequestOptions })));
-	let selection = $state<{ environmentKey: string; ids: string[] }>({ environmentKey: '', ids: [] });
+	let request = $state.raw(untrack(() => ({ environmentKey, options: data.eventRequestOptions })));
+	let selection = $state.raw<{ environmentKey: string; ids: string[] }>({ environmentKey: '', ids: [] });
 
 	const requestOptions = $derived.by(() => {
 		if (request.environmentKey === environmentKey) return request.options;
@@ -49,7 +48,7 @@
 	// but never another environment filter's rows: they could be deleted by mistake.
 	const eventsQuery = createQuery(() => ({
 		...eventListQuery(requestOptions, environmentIds),
-		placeholderData: (previous: Paginated<Event> | undefined, previousQuery: { queryKey: QueryKey } | undefined) =>
+		placeholderData: (previous: PaginatedEvent | undefined, previousQuery: { queryKey: QueryKey } | undefined) =>
 			previousQuery?.queryKey[3] === environmentKey ? previous : undefined
 	}));
 
@@ -62,7 +61,14 @@
 	const events = $derived(
 		eventsQuery.data ?? {
 			data: [],
-			pagination: { totalPages: 0, totalItems: 0, currentPage: 1, itemsPerPage: requestOptions.pagination?.limit ?? 20 }
+			success: true,
+			pagination: {
+				totalPages: 0,
+				totalItems: 0,
+				currentPage: 1,
+				itemsPerPage: requestOptions.pagination?.limit ?? 20,
+				hasNextPage: false
+			}
 		}
 	);
 	const counts = $derived(statsQuery.data);
@@ -111,7 +117,8 @@
 			run: (eventId) => eventService.delete(eventId),
 			messages: {
 				success: (count) => m.common_bulk_delete_success({ count, resource: m.events_title() }),
-				partial: (success, total, failed) => m.common_bulk_delete_partial({ success, total, failed, resource: m.events_title() }),
+				partial: (success, total, failed) =>
+					m.common_bulk_delete_partial({ success, total, failed, resource: m.events_title() }),
 				failure: () => m.common_bulk_delete_failed({ count: ids.length, resource: m.events_title() })
 			},
 			setLoading: (loading) => (isDeleting = loading),

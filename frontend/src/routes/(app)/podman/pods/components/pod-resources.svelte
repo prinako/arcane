@@ -1,10 +1,11 @@
 <script lang="ts">
+	import * as Table from '@getarcaneapp/ui/table';
+
 	import { DetailSection, KeyValueCard, KeyValueGrid } from '#lib/components/resource-detail/index.js';
 	import EmptyState from '#lib/components/states/empty-state.svelte';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import { CpuIcon, HammerIcon, MemoryStickIcon, SecurityIcon, StatsIcon, VolumesIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { PodInspect } from '#lib/types/podman.js';
+	import type { PodInspect } from '#lib/types/api.js';
 	import { bytes } from '#lib/utils/formatting.js';
 
 	interface Props {
@@ -25,8 +26,14 @@
 
 	const memory = $derived(
 		[
-			{ label: m.podman_pod_memory(), value: pod.memoryLimit ? (bytes.format(pod.memoryLimit) ?? undefined) : undefined },
-			{ label: m.podman_pod_memory_swap(), value: pod.memorySwap ? (bytes.format(pod.memorySwap) ?? undefined) : undefined }
+			{
+				label: m.podman_pod_memory(),
+				value: pod.memoryLimit ? (bytes.format(pod.memoryLimit) ?? undefined) : undefined
+			},
+			{
+				label: m.podman_pod_memory_swap(),
+				value: pod.memorySwap ? (bytes.format(pod.memorySwap) ?? undefined) : undefined
+			}
 		].flatMap((entry) => (entry.value ? [{ label: entry.label, value: entry.value }] : []))
 	);
 
@@ -121,7 +128,9 @@
 								{#each mounts as mount (mount.destination)}
 									<Table.Row>
 										<Table.Cell>{mount.type}</Table.Cell>
-										<Table.Cell><span class="font-mono text-xs break-all">{mount.name || mount.source || ''}</span></Table.Cell>
+										<Table.Cell>
+											<span class="font-mono text-xs break-all">{mount.name || mount.source || ''}</span>
+										</Table.Cell>
 										<Table.Cell><span class="font-mono text-xs break-all">{mount.destination}</span></Table.Cell>
 										<Table.Cell>{mount.rw ? m.common_yes() : m.common_no()}</Table.Cell>
 										<Table.Cell><span class="font-mono text-xs">{mount.options?.join(', ') ?? ''}</span></Table.Cell>

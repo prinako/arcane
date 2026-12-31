@@ -1,7 +1,8 @@
 <script lang="ts">
-	import * as ArcaneTooltip from '#lib/components/arcane-tooltip/index.js';
+	import * as ArcaneTooltip from '@getarcaneapp/ui/arcane-tooltip';
+
 	import { m } from '#lib/paraglide/messages.js';
-	import type { UpdaterOverview } from '#lib/types/updater.js';
+	import type { UpdaterOverview } from '#lib/types/api.js';
 	import { formatDate, plainDateToInstantString } from '#lib/utils/formatting.js';
 
 	let { trend, days }: { trend: UpdaterOverview['trend']; days: number } = $props();
@@ -41,7 +42,13 @@
 							class="flex h-full min-w-0 flex-1 flex-col justify-end hover:bg-muted/60"
 							aria-label={point.description}
 						>
-							{#each [{ count: point.blocked, color: 'bg-warning' }, { count: point.failed, color: 'bg-destructive' }, { count: point.updated, color: 'bg-primary' }] as segment (segment.color)}
+							{#each
+								[
+									{ count: point.blocked, color: 'bg-warning' },
+									{ count: point.failed, color: 'bg-destructive' },
+									{ count: point.updated, color: 'bg-primary' }
+								] as segment (segment.color)
+							}
 								{#if segment.count}
 									<span
 										class={['mx-auto block h-(--segment-height) w-3/4 max-w-6', segment.color]}

@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as Empty from '@getarcaneapp/ui/empty';
+
 	import { FolderXIcon, ResetIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -17,7 +18,13 @@
 	</Empty.Header>
 	{#if onClear}
 		<Empty.Content>
-			<ArcaneButton action="base" tone="outline" icon={ResetIcon} customLabel={m.common_clear_filters()} onclick={onClear} />
+			<ArcaneButton
+				action="base"
+				tone="outline"
+				icon={ResetIcon}
+				customLabel={m.common_clear_filters()}
+				onclick={onClear}
+			/>
 		</Empty.Content>
 	{/if}
 </Empty.Root>

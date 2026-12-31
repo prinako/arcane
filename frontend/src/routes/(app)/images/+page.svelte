@@ -1,9 +1,13 @@
 <script lang="ts">
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { FileDropZone, MEGABYTE, type FileDropZoneProps } from '@getarcaneapp/ui/file-drop-zone';
+	import { Progress } from '@getarcaneapp/ui/progress';
+	import * as ResponsiveDialog from '@getarcaneapp/ui/responsive-dialog';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import ImageRegistrySearchDialog from '#lib/components/dialogs/image-registry-search-dialog.svelte';
 	import EnvironmentDestinationSelect from '#lib/components/form/environment-destination-select.svelte';
 	import PruneModePicker from '#lib/components/prune/prune-mode-picker.svelte';
@@ -11,10 +15,6 @@
 	import SettingsRow from '#lib/components/settings/settings-row.svelte';
 	import SettingsSection from '#lib/components/settings/settings-section.svelte';
 	import ImagePullSheet from '#lib/components/sheets/image-pull-sheet.svelte';
-	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import { FileDropZone, MEGABYTE, type FileDropZoneProps } from '#lib/components/ui/file-drop-zone/index.js';
-	import { Progress } from '#lib/components/ui/progress/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { VolumesIcon, LocalFolderComputerIcon, SearchIcon } from '#lib/icons/index.js';
 	import { ResourcePageLayout, type ActionButton, type StatCardConfig } from '#lib/layouts/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -23,8 +23,8 @@
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { imageService } from '#lib/services/image-service.js';
 	import { emptySettings, settingsService } from '#lib/services/settings-service.js';
-	import { environmentStore, type EnvironmentRef } from '#lib/stores/environment.store.svelte.js';
-	import type { ImageUsageCounts } from '#lib/types/image.js';
+	import { environmentStore } from '#lib/stores/environment.store.svelte.js';
+	import type { EnvironmentRef, ImageUsageCounts } from '#lib/types/api.js';
 	import type { ChunkedUploadProgress } from '#lib/types/ui/upload.js';
 	import { activityToastOptions, extractActivityId } from '#lib/utils/activity-toast.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
@@ -55,15 +55,17 @@
 	let isRegistrySearchDialogOpen = $state(false);
 	let isUploadDialogOpen = $state(false);
 	let isConfirmPruneDialogOpen = $state(false);
-	let uploadedFiles = $state<File[]>([]);
-	let uploadProgress = $state<ChunkedUploadProgress | null>(null);
+	let uploadedFiles = $state.raw<File[]>([]);
+	let uploadProgress = $state.raw<ChunkedUploadProgress | null>(null);
 	let imagePruneMode = $state<'dangling' | 'all' | 'olderThan'>('dangling');
 	let imagePruneUntil = $state('');
 	const imageUsageFallback: ImageUsageCounts = {
 		imagesInuse: 0,
 		imagesUnused: 0,
 		totalImages: 0,
-		totalImageSize: 0
+		totalImageSize: 0,
+		hardenedEndingSoon: 0,
+		hardenedEndOfLife: 0
 	};
 
 	const imagesQuery = createQuery(() =>
@@ -146,13 +148,17 @@
 	const uploadImagesMutation = createMutation(() => ({
 		mutationKey: ['images', 'upload', uploadEnvironmentId],
 		mutationFn: async ({ files, requestedEnvId }: { files: File[]; requestedEnvId: string }) => {
+			const failedFiles: File[] = [];
 			for (const file of files) {
 				try {
 					const uploaded = await tryCatch(
 						imageService.uploadImage(file, requestedEnvId, (progress) => (uploadProgress = progress))
 					);
 					if (uploaded.error !== null) {
-						toast.error(m.images_upload_failed());
+						failedFiles.push(file);
+						toast.error(m.images_upload_failed(), {
+							description: `${file.name}: ${extractApiErrorMessage(uploaded.error)}`
+						});
 					} else {
 						toast.success(m.images_upload_success());
 					}
@@ -160,11 +166,13 @@
 					uploadProgress = null;
 				}
 			}
+			return failedFiles;
 		},
-		onSuccess: async (_data, { requestedEnvId }) => {
+		onSuccess: async (failedFiles, { requestedEnvId }) => {
 			if (environmentStore.shown.some((env) => env.id === requestedEnvId)) {
 				await queryClient.invalidateQueries({ queryKey: queryKeys.images.listPrefix(pageState.scope) });
-				uploadedFiles = [];
+				uploadedFiles = failedFiles;
+				if (failedFiles.length > 0) return;
 				pickedUploadEnvironmentId = '';
 				isUploadDialogOpen = false;
 			}
@@ -334,15 +342,13 @@
 <ResourcePageLayout title={m.images()} {actionButtons} {statCards}>
 	{#snippet mainContent()}
 		{#if resourcesReady}
-			{#key pageState.scope}
-				<ImageTable
-					images={withFailedEnvironments(images, countFailures)}
-					bind:selectedIds={pageState.selectedIds}
-					bind:requestOptions={pageState.requestOptions}
-					onRetry={refresh}
-					refreshError={imagesQuery.error}
-				/>
-			{/key}
+			<ImageTable
+				images={withFailedEnvironments(images, countFailures)}
+				bind:selectedIds={pageState.selectedIds}
+				bind:requestOptions={pageState.requestOptions}
+				onRetry={refresh}
+				refreshError={imagesQuery.error}
+			/>
 		{/if}
 	{/snippet}
 
@@ -357,115 +363,112 @@
 			onPullFinished={() => queryClient.invalidateQueries({ queryKey: queryKeys.images.listPrefix(pageState.scope) })}
 		/>
 
-		<Dialog.Root bind:open={isUploadDialogOpen}>
-			<Dialog.Content class="max-w-2xl">
-				<Dialog.Header>
-					<Dialog.Title>{m.images_upload_image()}</Dialog.Title>
-					<Dialog.Description>{m.images_upload_description()}</Dialog.Description>
-				</Dialog.Header>
-				<div class="space-y-4 py-4">
-					<EnvironmentDestinationSelect
-						bind:value={() => uploadEnvironmentId, (value) => (pickedUploadEnvironmentId = value)}
-						permission="images:upload"
-						variant="field"
-					/>
-					<FileDropZone
-						{onUpload}
-						{onFileRejected}
-						maxFileSize={maxUploadSizeMB === undefined ? undefined : maxUploadSizeMB * MEGABYTE}
-						accept=".tar,.tar.gz,.tgz,.tar.xz"
-						maxFiles={10}
-						fileCount={uploadedFiles.length}
-						disabled={isUploading}
-					/>
-					{#if uploadedFiles.length > 0}
-						<div class="flex flex-col gap-2">
-							{#each uploadedFiles as file, i (file.name)}
-								<SelectedFileRow
-									{file}
-									disabled={isUploading}
-									onRemove={() => (uploadedFiles = [...uploadedFiles.slice(0, i), ...uploadedFiles.slice(i + 1)])}
-								/>
-							{/each}
-						</div>
-					{/if}
-					{#if isUploading}
-						<div class="flex flex-col gap-2">
-							<div class="flex items-center gap-2 text-sm text-muted-foreground">
-								<Spinner class="size-4" />{m.images_uploading()}
-								{#if uploadProgress}
-									<span class="ml-auto tabular-nums">
-										{Math.round((uploadProgress.bytesDone / uploadProgress.totalBytes) * 100)}%
-									</span>
-								{/if}
-							</div>
+		<ResponsiveDialog.Root
+			bind:open={isUploadDialogOpen}
+			title={m.images_upload_image()}
+			description={m.images_upload_description()}
+			contentClass="sm:max-w-2xl"
+		>
+			<div class="space-y-4 py-4">
+				<EnvironmentDestinationSelect
+					bind:value={() => uploadEnvironmentId, (value) => (pickedUploadEnvironmentId = value)}
+					permission="images:upload"
+					variant="field"
+				/>
+				<FileDropZone
+					{onUpload}
+					{onFileRejected}
+					maxFileSize={maxUploadSizeMB === undefined ? undefined : maxUploadSizeMB * MEGABYTE}
+					accept=".tar,.tar.gz,.tgz,.tar.xz"
+					maxFiles={10}
+					fileCount={uploadedFiles.length}
+					disabled={isUploading}
+				/>
+				{#if uploadedFiles.length > 0}
+					<div class="flex flex-col gap-2">
+						{#each uploadedFiles as file, i (file.name)}
+							<SelectedFileRow
+								{file}
+								disabled={isUploading}
+								onRemove={() => (uploadedFiles = [...uploadedFiles.slice(0, i), ...uploadedFiles.slice(i + 1)])}
+							/>
+						{/each}
+					</div>
+				{/if}
+				{#if isUploading}
+					<div class="flex flex-col gap-2">
+						<div class="flex items-center gap-2 text-sm text-muted-foreground">
+							<Spinner class="size-4" />{m.images_uploading()}
 							{#if uploadProgress}
-								<Progress value={(uploadProgress.bytesDone / uploadProgress.totalBytes) * 100} class="h-1.5" />
+								<span class="ml-auto tabular-nums">
+									{Math.round((uploadProgress.bytesDone / uploadProgress.totalBytes) * 100)}%
+								</span>
 							{/if}
 						</div>
-					{/if}
-				</div>
-				<div class="flex justify-end gap-3">
-					<ArcaneButton
-						action="cancel"
-						onclick={() => {
-							isUploadDialogOpen = false;
-							uploadedFiles = [];
-							pickedUploadEnvironmentId = '';
-						}}
-						disabled={isUploading}
-					/>
-					<ArcaneButton
-						action="create"
-						onclick={handleUploadImages}
-						disabled={isUploading || uploadedFiles.length === 0}
-						loading={isUploading}
-						customLabel={m.images_upload_image()}
-					/>
-				</div>
-			</Dialog.Content>
-		</Dialog.Root>
+						{#if uploadProgress}
+							<Progress value={(uploadProgress.bytesDone / uploadProgress.totalBytes) * 100} class="h-1.5" />
+						{/if}
+					</div>
+				{/if}
+			</div>
 
-		<Dialog.Root bind:open={isConfirmPruneDialogOpen}>
-			<Dialog.Content>
-				<Dialog.Header>
-					<Dialog.Title>{m.images_prune_confirm_title()}</Dialog.Title>
-					<Dialog.Description>
-						{m.images_prune_confirm_description({ mode: imagePruneMode })}
-						{acrossEnvironmentsNote(actionEnvironments('images:prune'))}
-					</Dialog.Description>
-				</Dialog.Header>
-				<SettingsSection variant="plain" class="py-4">
-					<SettingsRow
-						class="p-0"
-						label={m.images()}
-						description={m.prune_images_dialog_description()}
-						layout="wide"
-						contentClass="flex justify-center"
-					>
-						{#snippet children({ describedBy })}
-							<PruneModePicker
-								modeOptions={imagePruneModes}
-								bind:value={imagePruneMode}
-								bind:untilValue={imagePruneUntil}
-								disabled={isPruning}
-								aria-describedby={describedBy}
-							/>
-						{/snippet}
-					</SettingsRow>
-				</SettingsSection>
-				<div class="flex justify-end gap-3 pt-6">
-					<ArcaneButton action="cancel" onclick={() => (isConfirmPruneDialogOpen = false)} disabled={isPruning} />
-					<ArcaneButton
-						action="prune"
-						onclick={handlePruneImages}
-						disabled={isPruning}
-						loading={isPruning}
-						customLabel={m.prune_images()}
-						loadingLabel={m.common_action_pruning()}
-					/>
-				</div>
-			</Dialog.Content>
-		</Dialog.Root>
+			{#snippet footer()}
+				<ArcaneButton
+					action="cancel"
+					onclick={() => {
+						isUploadDialogOpen = false;
+						uploadedFiles = [];
+						pickedUploadEnvironmentId = '';
+					}}
+					disabled={isUploading}
+				/>
+				<ArcaneButton
+					action="create"
+					onclick={handleUploadImages}
+					disabled={isUploading || uploadedFiles.length === 0}
+					loading={isUploading}
+					customLabel={m.images_upload_image()}
+				/>
+			{/snippet}
+		</ResponsiveDialog.Root>
+
+		<ResponsiveDialog.Root
+			bind:open={isConfirmPruneDialogOpen}
+			title={m.images_prune_confirm_title()}
+			description={`${m.images_prune_confirm_description({ mode: imagePruneMode })} ${acrossEnvironmentsNote(actionEnvironments('images:prune'))}`}
+			contentClass="sm:max-w-lg"
+		>
+			<SettingsSection variant="plain" class="py-4">
+				<SettingsRow
+					class="p-0"
+					label={m.images()}
+					description={m.prune_images_dialog_description()}
+					layout="wide"
+					contentClass="flex justify-center"
+				>
+					{#snippet children({ describedBy })}
+						<PruneModePicker
+							modeOptions={imagePruneModes}
+							bind:value={imagePruneMode}
+							bind:untilValue={imagePruneUntil}
+							disabled={isPruning}
+							aria-describedby={describedBy}
+						/>
+					{/snippet}
+				</SettingsRow>
+			</SettingsSection>
+
+			{#snippet footer()}
+				<ArcaneButton action="cancel" onclick={() => (isConfirmPruneDialogOpen = false)} disabled={isPruning} />
+				<ArcaneButton
+					action="prune"
+					onclick={handlePruneImages}
+					disabled={isPruning}
+					loading={isPruning}
+					customLabel={m.prune_images()}
+					loadingLabel={m.common_action_pruning()}
+				/>
+			{/snippet}
+		</ResponsiveDialog.Root>
 	{/snippet}
 </ResourcePageLayout>

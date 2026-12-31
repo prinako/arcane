@@ -1,12 +1,12 @@
 <script lang="ts">
+	import * as Alert from '@getarcaneapp/ui/alert';
+	import { Progress } from '@getarcaneapp/ui/progress';
 	import { createQuery } from '@tanstack/svelte-query';
 
 	import { getUsageTone, usagePercent } from '#lib/components/metric-ring.svelte';
 	import SegmentToggle from '#lib/components/segment-toggle.svelte';
 	import { EmptyState, LoadingState } from '#lib/components/states/index.js';
 	import TimeSeriesChart, { type TimeSeries } from '#lib/components/time-series-chart.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Progress } from '#lib/components/ui/progress/index.js';
 	import {
 		ActivityIcon,
 		AlertIcon,
@@ -21,10 +21,27 @@
 		type IconType
 	} from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { containerMetricsQuery, hostMetricsQuery, isAgentOutdatedError, projectMetricsQuery } from '#lib/query/metrics.js';
-	import type { HostMetricPoint, MetricsHistory, MetricsRange, ResourceMetricPoint } from '#lib/types/metrics.js';
+	import {
+		containerMetricsQuery,
+		hostMetricsQuery,
+		isAgentOutdatedError,
+		projectMetricsQuery
+	} from '#lib/query/metrics.js';
+	import type {
+		GetHostMetricsRange,
+		HostMetricPoint,
+		HostMetricsHistory,
+		MetricsHistoryResourceMetricPoint,
+		ResourceMetricPoint
+	} from '#lib/types/api.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
-	import { bytes, formatDate, formatDateTimeShort, formatTime, instantEpochMilliseconds } from '#lib/utils/formatting.js';
+	import {
+		bytes,
+		formatDate,
+		formatDateTimeShort,
+		formatTime,
+		instantEpochMilliseconds
+	} from '#lib/utils/formatting.js';
 
 	type Target = { kind: 'host' } | { kind: 'container'; containerId: string } | { kind: 'project'; projectId: string };
 
@@ -46,9 +63,9 @@
 
 	let { environmentId, target }: Props = $props();
 
-	let range = $state<MetricsRange>('1h');
+	let range = $state<GetHostMetricsRange>('1h');
 
-	const rangeOptions: { value: MetricsRange; label: string }[] = [
+	const rangeOptions: { value: GetHostMetricsRange; label: string }[] = [
 		{ value: '1h', label: m.range_1h() },
 		{ value: '6h', label: m.range_6h() },
 		{ value: '24h', label: m.range_24h() },
@@ -69,7 +86,7 @@
 
 	const activeQuery = $derived(target.kind === 'host' ? hostQuery : resourceQuery);
 	const agentOutdated = $derived(isAgentOutdatedError(activeQuery.error));
-	const history = $derived<MetricsHistory<HostMetricPoint | ResourceMetricPoint> | undefined>(activeQuery.data);
+	const history = $derived<HostMetricsHistory | MetricsHistoryResourceMetricPoint | undefined>(activeQuery.data);
 	const timestamps = $derived((history?.points ?? []).map((point) => instantEpochMilliseconds(point.timestamp) ?? 0));
 	const chartWindow = $derived({
 		from: instantEpochMilliseconds(history?.from) ?? 0,
@@ -149,9 +166,24 @@
 				formatValue: formatLoad,
 				area: false,
 				series: [
-					{ key: 'load1', label: m.load_average_1m(), colorClass: 'text-success', values: points.map((p) => p.loadAverage1) },
-					{ key: 'load5', label: m.load_average_5m(), colorClass: 'text-info', values: points.map((p) => p.loadAverage5) },
-					{ key: 'load15', label: m.load_average_15m(), colorClass: 'text-warning', values: points.map((p) => p.loadAverage15) }
+					{
+						key: 'load1',
+						label: m.load_average_1m(),
+						colorClass: 'text-success',
+						values: points.map((p) => p.loadAverage1)
+					},
+					{
+						key: 'load5',
+						label: m.load_average_5m(),
+						colorClass: 'text-info',
+						values: points.map((p) => p.loadAverage5)
+					},
+					{
+						key: 'load15',
+						label: m.load_average_15m(),
+						colorClass: 'text-warning',
+						values: points.map((p) => p.loadAverage15)
+					}
 				]
 			},
 			{
@@ -160,7 +192,9 @@
 				icon: CpuIcon,
 				formatValue: formatPercent,
 				max: 100,
-				series: [{ key: 'cpu', label: m.cpu_usage(), colorClass: 'text-metric-cpu', values: points.map((p) => p.cpuPercent) }]
+				series: [
+					{ key: 'cpu', label: m.cpu_usage(), colorClass: 'text-metric-cpu', values: points.map((p) => p.cpuPercent) }
+				]
 			},
 			{
 				key: 'memory',
@@ -169,7 +203,12 @@
 				formatValue: formatPercent,
 				max: 100,
 				series: [
-					{ key: 'memory', label: m.memory_usage(), colorClass: 'text-metric-memory', values: points.map((p) => p.memoryPercent) }
+					{
+						key: 'memory',
+						label: m.memory_usage(),
+						colorClass: 'text-metric-memory',
+						values: points.map((p) => p.memoryPercent)
+					}
 				]
 			},
 			{
@@ -199,7 +238,9 @@
 				title: m.cpu_usage(),
 				icon: CpuIcon,
 				formatValue: formatPercent,
-				series: [{ key: 'cpu', label: m.cpu_usage(), colorClass: 'text-metric-cpu', values: points.map((p) => p.cpuPercent) }]
+				series: [
+					{ key: 'cpu', label: m.cpu_usage(), colorClass: 'text-metric-cpu', values: points.map((p) => p.cpuPercent) }
+				]
 			},
 			{
 				key: 'memory',
@@ -291,7 +332,7 @@
 			label={m.metrics_history_range()}
 			options={rangeOptions}
 			current={range}
-			onSelect={(value) => (range = value as MetricsRange)}
+			onSelect={(value) => (range = value as GetHostMetricsRange)}
 		/>
 	</div>
 

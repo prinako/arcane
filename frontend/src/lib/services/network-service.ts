@@ -1,6 +1,12 @@
-import type { MessageResponse } from '#lib/types/base.js';
-import type { NetworkCreateOptions, NetworkCreateResponse, NetworkInspect, NetworkTopology } from '#lib/types/network.js';
-import type { NetworkCreate, NetworksPaginatedResponse } from '#lib/types/ui/network.js';
+import type {
+	MessageResponse,
+	Network,
+	NetworkCreateOptions,
+	NetworkCreateResponse,
+	NetworkInspect,
+	NetworkTopology,
+	PaginatedWithCountsNetworkSummaryNetworkUsageCounts
+} from '#lib/types/api.js';
 import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 import { transformPaginationParams } from '#lib/utils/tables.js';
 
@@ -11,9 +17,15 @@ class NetworkService extends BaseAPIService {
 		environmentId: string,
 		options?: SearchPaginationSortRequest,
 		config?: APIRequestConfig
-	): Promise<NetworksPaginatedResponse> {
+	): Promise<PaginatedWithCountsNetworkSummaryNetworkUsageCounts> {
 		const params = transformPaginationParams(options);
-		const res = await this.api.get<NetworksPaginatedResponse>(`/agents/${environmentId}/networks`, { ...config, params });
+		const res = await this.api.get<PaginatedWithCountsNetworkSummaryNetworkUsageCounts>(
+			`/agents/${environmentId}/networks`,
+			{
+				...config,
+				params
+			}
+		);
 		return res.data;
 	}
 
@@ -30,8 +42,12 @@ class NetworkService extends BaseAPIService {
 		return this.handleResponse(this.api.get(`/agents/${environmentId}/networks/topology`, config));
 	}
 
-	async createNetwork(name: string, options: NetworkCreateOptions, environmentId: string): Promise<NetworkCreateResponse> {
-		const request: NetworkCreate = {
+	async createNetwork(
+		name: string,
+		options: NetworkCreateOptions,
+		environmentId: string
+	): Promise<NetworkCreateResponse> {
+		const request: Network = {
 			name,
 			options
 		};

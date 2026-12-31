@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { cn } from '@getarcaneapp/ui/utils';
+
 	import { m } from '#lib/paraglide/messages.js';
-	import { cn } from '#lib/utils.js';
 
 	let {
 		label,
@@ -31,11 +32,15 @@
 	<span class="grid min-w-0 flex-1 leading-tight">
 		<span class="truncate text-xs font-medium">{label}</span>
 		{#if updateCount > 0}
-			<span class="truncate text-2xs text-muted-foreground tabular-nums">{m.count_to_update({ count: updateCount })}</span>
+			<span class="truncate text-2xs text-muted-foreground tabular-nums">
+				{m.count_to_update({ count: updateCount })}
+			</span>
 		{/if}
 	</span>
 	{#if versionChip}
-		<span class="max-w-28 shrink-0 truncate font-mono text-xs font-medium text-foreground tabular-nums">{versionChip}</span>
+		<span class="max-w-28 shrink-0 truncate font-mono text-xs font-medium text-foreground tabular-nums">
+			{versionChip}
+		</span>
 	{/if}
 </button>
 

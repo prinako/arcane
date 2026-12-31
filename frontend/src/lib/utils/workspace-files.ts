@@ -3,18 +3,21 @@ import { toast } from 'svelte-sonner';
 import type { CodeLanguage } from '#lib/components/code-editor/analysis/types.js';
 import { m } from '#lib/paraglide/messages.js';
 import type {
+	WorkspaceFileChange,
 	WorkspaceFileChange as WorkspaceFileChangeDto,
-	WorkspaceFileChangeOperation,
-	WorkspaceFileEntry as WorkspaceFileDto,
-	WorkspaceReadOnlyReason
-} from '#lib/types/workspace.js';
+	WorkspaceFileEntry,
+	WorkspaceFileEntry as WorkspaceFileDto
+} from '#lib/types/api.js';
 import { tryCatch, trySync } from '#lib/utils/try-catch.js';
 
-export interface WorkspaceDisplayEntry extends Omit<WorkspaceFileDto, 'editable' | 'isSymlink' | 'modTime' | 'readOnlyReason'> {
+export interface WorkspaceDisplayEntry extends Omit<
+	WorkspaceFileDto,
+	'editable' | 'isSymlink' | 'modTime' | 'readOnlyReason'
+> {
 	modTime?: string;
 	editable?: boolean;
 	isSymlink?: boolean;
-	readOnlyReason?: WorkspaceReadOnlyReason | 'restore_pending';
+	readOnlyReason?: NonNullable<WorkspaceFileEntry['readOnlyReason']> | 'restore_pending';
 	content?: string;
 	mimeType?: string;
 	protected?: boolean;
@@ -23,7 +26,7 @@ export interface WorkspaceDisplayEntry extends Omit<WorkspaceFileDto, 'editable'
 }
 
 export type WorkspaceDisplayFileChange = Omit<WorkspaceFileChangeDto, 'operation'> & {
-	operation: WorkspaceFileChangeOperation | 'restore_file';
+	operation: WorkspaceFileChange['operation'] | 'restore_file';
 };
 
 export function buildWorkspaceMultipartUpdate<T extends WorkspaceDisplayFileChange>(
@@ -45,7 +48,10 @@ export function buildWorkspaceMultipartUpdate<T extends WorkspaceDisplayFileChan
 		(relativePath) => fileContents[relativePath] !== loadedFileContents[relativePath]
 	);
 	const displayPaths = new Map(
-		fileChanges.map((change, index) => [change, workspaceFileDisplayPath(fileChanges.slice(index + 1), change.relativePath)])
+		fileChanges.map((change, index) => [
+			change,
+			workspaceFileDisplayPath(fileChanges.slice(index + 1), change.relativePath)
+		])
 	);
 	const displayPath = (change: T) => displayPaths.get(change) ?? null;
 
@@ -74,7 +80,10 @@ export function buildWorkspaceMultipartUpdate<T extends WorkspaceDisplayFileChan
 	};
 
 	for (const change of fileChanges) {
-		if ((change.operation === 'create_file' || change.operation === 'update_file') && change.uploadIndex === undefined) {
+		if (
+			(change.operation === 'create_file' || change.operation === 'update_file') &&
+			change.uploadIndex === undefined
+		) {
 			stageStagedFile(change);
 		}
 	}
@@ -172,7 +181,11 @@ export function validateWorkspaceFileName(name: string): string | null {
 	return trimmed;
 }
 
-export function planWorkspaceFileCreate(existingPaths: ReadonlySet<string>, parentPath: string, name: string): string | null {
+export function planWorkspaceFileCreate(
+	existingPaths: ReadonlySet<string>,
+	parentPath: string,
+	name: string
+): string | null {
 	const normalizedName = validateWorkspaceFileName(name);
 	if (!normalizedName) {
 		toast.error(m.workspace_file_invalid_name());
@@ -227,7 +240,8 @@ export async function readWorkspaceUpload(
 	file: File,
 	maxFileSizeMb: number
 ): Promise<{ content?: string; binary: boolean; error?: string }> {
-	if (file.size > maxFileSizeMb * 1024 * 1024) return { binary: false, error: m.workspace_upload_too_large({ maxFileSizeMb }) };
+	if (file.size > maxFileSizeMb * 1024 * 1024)
+		return { binary: false, error: m.workspace_upload_too_large({ maxFileSizeMb }) };
 
 	const buffer = await tryCatch(file.arrayBuffer());
 	if (buffer.error !== null) return { binary: true };
@@ -238,7 +252,10 @@ export async function readWorkspaceUpload(
 	return { binary: false, content: decoded.data };
 }
 
-export function workspaceReadOnlyMessage(reason: WorkspaceReadOnlyReason | undefined, maxFileSizeMb: number): string {
+export function workspaceReadOnlyMessage(
+	reason: NonNullable<WorkspaceFileEntry['readOnlyReason']> | undefined,
+	maxFileSizeMb: number
+): string {
 	if (reason === 'binary') return m.workspace_binary_readonly();
 	if (reason === 'too_large') return m.workspace_large_readonly({ maxFileSizeMb });
 	if (reason === 'symlink') return m.workspace_symlink_readonly();
@@ -276,22 +293,33 @@ export function isWorkspaceFileSelectionUnder(selectedKey: string, rootPath: str
 	return selectedKey.startsWith('file:') && workspaceFilePathMatches(selectedKey.slice(5), rootPath);
 }
 
-export function remapWorkspaceFileRecord<T>(record: Record<string, T>, oldPath: string, newPath: string): Record<string, T> {
+export function remapWorkspaceFileRecord<T>(
+	record: Record<string, T>,
+	oldPath: string,
+	newPath: string
+): Record<string, T> {
 	return Object.fromEntries(
-		Object.entries(record).map(([relativePath, value]) => [remapWorkspaceFilePath(relativePath, oldPath, newPath), value])
+		Object.entries(record).map(([relativePath, value]) => [
+			remapWorkspaceFilePath(relativePath, oldPath, newPath),
+			value
+		])
 	);
 }
 
 export function removeWorkspaceFileRecord<T>(record: Record<string, T>, rootPath: string): Record<string, T> {
-	return Object.fromEntries(Object.entries(record).filter(([relativePath]) => !workspaceFilePathMatches(relativePath, rootPath)));
+	return Object.fromEntries(
+		Object.entries(record).filter(([relativePath]) => !workspaceFilePathMatches(relativePath, rootPath))
+	);
 }
 
 const WORKSPACE_LANGUAGE_EXTENSIONS: Partial<Record<string, CodeLanguage>> = {
 	yaml: 'yaml',
 	yml: 'yaml',
 	json: 'json',
+	ini: 'ini',
 	toml: 'toml',
 	dockerfile: 'dockerfile',
+	containerfile: 'dockerfile',
 	sh: 'shell',
 	bash: 'shell',
 	zsh: 'shell',
@@ -326,7 +354,7 @@ export function workspaceFileLanguage(relativePath: string): CodeLanguage {
 	if (['yaml', 'yml', 'json', 'toml'].includes(extension) && lower.includes('.')) {
 		return WORKSPACE_LANGUAGE_EXTENSIONS[extension] ?? 'plaintext';
 	}
-	if (basename === 'dockerfile' || basename.startsWith('dockerfile.')) return 'dockerfile';
+	if (['dockerfile', 'containerfile'].includes(basename.split('.', 1)[0] ?? '')) return 'dockerfile';
 	if (!lower.includes('.') || !Object.hasOwn(WORKSPACE_LANGUAGE_EXTENSIONS, extension)) return 'plaintext';
 	return WORKSPACE_LANGUAGE_EXTENSIONS[extension] ?? 'plaintext';
 }
@@ -366,7 +394,11 @@ export function flattenWorkspaceRows(
 	return result;
 }
 
-function remapWorkspaceDisplayEntries(entries: Map<string, WorkspaceDisplayEntry>, relativePath: string, newPath: string) {
+function remapWorkspaceDisplayEntries(
+	entries: Map<string, WorkspaceDisplayEntry>,
+	relativePath: string,
+	newPath: string
+) {
 	const remapped = new Map<string, WorkspaceDisplayEntry>();
 	for (const [entryPath, current] of entries.entries()) {
 		if (!workspaceFilePathMatches(entryPath, relativePath)) {
@@ -411,7 +443,11 @@ function workspaceFileDisplayPath(changes: WorkspaceDisplayFileChange[], relativ
 	for (const change of changes) {
 		if (change.operation === 'delete' && workspaceFilePathMatches(current, change.relativePath)) return null;
 		if (change.operation !== 'rename' && change.operation !== 'move') continue;
-		current = remapWorkspaceFilePath(current, change.relativePath, workspaceFileChangeTargetPath(change, change.relativePath));
+		current = remapWorkspaceFilePath(
+			current,
+			change.relativePath,
+			workspaceFileChangeTargetPath(change, change.relativePath)
+		);
 	}
 	return current;
 }

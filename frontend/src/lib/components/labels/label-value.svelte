@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { Badge } from '@getarcaneapp/ui/badge';
+
 	import IconImage from '#lib/components/icon-image.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { ExternalLinkIcon, ImagesIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDateTimeShort } from '#lib/utils/formatting.js';
@@ -32,10 +33,15 @@
 	{#if formatted}
 		<div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
 			<span class="text-sm text-foreground">{formatted}</span>
-			<span class="font-mono text-xs text-muted-foreground select-all" title={m.common_click_to_select()}>{value.iso}</span>
+			<span class="font-mono text-xs text-muted-foreground select-all" title={m.common_click_to_select()}>
+				{value.iso}
+			</span>
 		</div>
 	{:else}
-		<span class="cursor-pointer font-mono text-sm break-all text-foreground select-all" title={m.common_click_to_select()}>
+		<span
+			class="cursor-pointer font-mono text-sm break-all text-foreground select-all"
+			title={m.common_click_to_select()}
+		>
 			{value.iso}
 		</span>
 	{/if}
@@ -48,7 +54,10 @@
 			class="size-4"
 			containerClass="size-6 shrink-0"
 		/>
-		<span class="cursor-pointer font-mono text-sm break-all text-foreground select-all" title={m.common_click_to_select()}>
+		<span
+			class="cursor-pointer font-mono text-sm break-all text-foreground select-all"
+			title={m.common_click_to_select()}
+		>
 			{value.rawValue}
 		</span>
 	</div>
@@ -57,7 +66,10 @@
 {:else if value.kind === 'text'}
 	<span class="text-sm text-foreground">{value.text}</span>
 {:else}
-	<span class="cursor-pointer font-mono text-sm break-all text-foreground select-all" title={m.common_click_to_select()}>
+	<span
+		class="cursor-pointer font-mono text-sm break-all text-foreground select-all"
+		title={m.common_click_to_select()}
+	>
 		{value.code}
 	</span>
 {/if}

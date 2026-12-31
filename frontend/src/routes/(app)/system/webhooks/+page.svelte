@@ -1,20 +1,20 @@
 <script lang="ts">
+	import { page } from '$app/state';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as ResponsiveDialog from '@getarcaneapp/ui/responsive-dialog';
+	import { Snippet } from '@getarcaneapp/ui/snippet';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	import type { ActionButton } from '#lib/components/action-button-group/types.js';
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import WebhookFormSheet from '#lib/components/sheets/webhook-form-sheet.svelte';
-	import * as ResponsiveDialog from '#lib/components/ui/responsive-dialog/index.js';
-	import { Snippet } from '#lib/components/ui/snippet/index.js';
 	import { SettingsPageLayout } from '#lib/layouts/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { webhookListQuery } from '#lib/query/webhooks.js';
 	import { webhookService } from '#lib/services/webhook-service.js';
-	import type { WebhookCreate } from '#lib/types/ui/webhook.js';
-	import type { Webhook, WebhookCreated } from '#lib/types/webhook.js';
+	import type { Webhook, WebhookBody, WebhookCreated } from '#lib/types/api.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { type EnvironmentRow, hasShownPermission, readableEnvironments } from '#lib/utils/environments.js';
 	import { ResourceListPageState, scopedQueryOptions } from '#lib/utils/resource-list-page.svelte.js';
@@ -42,9 +42,9 @@
 		showToken: false
 	});
 
-	let newlyCreatedWebhook = $state<WebhookCreated | null>(null);
+	let newlyCreatedWebhook = $state.raw<WebhookCreated | null>(null);
 
-	let editing = $state<EnvironmentRow<Webhook>>();
+	let editing = $state.raw<EnvironmentRow<Webhook>>();
 	let saving = $state(false);
 
 	let newlyCreatedWebhookUrl = $derived.by(() => {
@@ -52,14 +52,13 @@
 			return '';
 		}
 
-		const origin = globalThis.location?.origin ?? '';
-		return `${origin}/api/webhooks/trigger/${encodeURIComponent(newlyCreatedWebhook.token)}`;
+		return `${page.url.origin}/api/webhooks/trigger/${encodeURIComponent(newlyCreatedWebhook.token)}`;
 	});
 
-	async function handleSaveWebhook(webhook: WebhookCreate, environmentId: string) {
+	async function handleSaveWebhook(webhook: WebhookBody, environmentId: string) {
 		saving = true;
 		if (editing) {
-			const { name, targetType, actionType, ...targets } = webhook;
+			const { name = '', targetType, actionType, ...targets } = webhook;
 			await handleApiResultWithCallbacks({
 				result: await tryCatch(webhookService.update(editing.id, targets, environmentId)),
 				message: m.common_update_failed({ resource: name }),
@@ -75,10 +74,10 @@
 		const result = await tryCatch(webhookService.create(webhook, environmentId));
 		await handleApiResultWithCallbacks({
 			result,
-			message: m.webhook_create_failed({ name: webhook.name }),
+			message: m.webhook_create_failed({ name: webhook.name ?? '' }),
 			setLoadingState: (value) => (saving = value),
 			onSuccess: async (created) => {
-				toast.success(m.webhook_create_success({ name: webhook.name }));
+				toast.success(m.webhook_create_success({ name: webhook.name ?? '' }));
 				await queryClient.invalidateQueries({ queryKey: queryKeys.webhooks.all });
 				isDialogOpen.form = false;
 				newlyCreatedWebhook = created as WebhookCreated;
@@ -114,23 +113,26 @@
 >
 	{#snippet mainContent()}
 		{#if resourcesReady}
-			{#key pageState.scope}
-				<WebhookTable
-					{webhooks}
-					bind:requestOptions={pageState.requestOptions}
-					onRetry={() => webhooksQuery.refetch()}
-					onEdit={(item) => {
-						editing = item;
-						isDialogOpen.form = true;
-					}}
-				/>
-			{/key}
+			<WebhookTable
+				{webhooks}
+				bind:requestOptions={pageState.requestOptions}
+				onRetry={() => webhooksQuery.refetch()}
+				onEdit={(item) => {
+					editing = item;
+					isDialogOpen.form = true;
+				}}
+			/>
 		{/if}
 	{/snippet}
 
 	{#snippet additionalContent()}
 		{#if isDialogOpen.form}
-			<WebhookFormSheet bind:open={isDialogOpen.form} existing={editing} onSubmit={handleSaveWebhook} isLoading={saving} />
+			<WebhookFormSheet
+				bind:open={isDialogOpen.form}
+				existing={editing}
+				onSubmit={handleSaveWebhook}
+				isLoading={saving}
+			/>
 		{/if}
 
 		<ResponsiveDialog.Root

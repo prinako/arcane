@@ -1,9 +1,9 @@
 <script lang="ts">
+	import * as ArcaneTooltip from '@getarcaneapp/ui/arcane-tooltip';
+	import { Label } from '@getarcaneapp/ui/label';
+	import * as RadioGroup from '@getarcaneapp/ui/radio-group';
 	import { mode } from 'mode-watcher';
 
-	import * as ArcaneTooltip from '#lib/components/arcane-tooltip/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
-	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import { CheckIcon, AddIcon } from '#lib/icons/index.js';
 	import { resolveThemePrimary } from '#lib/utils/theme.svelte.js';
 
@@ -109,7 +109,7 @@
 								'group-hover/item:z-(--arcane-z-sticky) group-hover/item:scale-110': !isDisabled,
 								'opacity-30': isDisabled
 							}}
-							style={`--swatch: ${color === 'theme' ? themePrimary : color}`}
+							style:--swatch={color === 'theme' ? themePrimary : color}
 						>
 							{#if isCustomColorSelection}
 								<div

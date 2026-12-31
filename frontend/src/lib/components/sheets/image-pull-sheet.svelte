@@ -1,11 +1,11 @@
 <script lang="ts">
+	import * as ResponsiveDialog from '@getarcaneapp/ui/responsive-dialog';
 	import { toast } from 'svelte-sonner';
 	import { z } from 'zod/v4';
 
 	import EnvironmentDestinationSelect from '#lib/components/form/environment-destination-select.svelte';
 	import FormInput from '#lib/components/form/form-input.svelte';
 	import SheetFooterActions from '#lib/components/sheets/sheet-footer-actions.svelte';
-	import * as ResponsiveDialog from '#lib/components/ui/responsive-dialog/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { imageService } from '#lib/services/image-service.js';
 	import { destinationEnvironmentId } from '#lib/utils/environments.js';
@@ -19,27 +19,33 @@
 	let { open = $bindable(false), onPullFinished = () => {} }: ImagePullFormProps = $props();
 
 	const formSchema = z.object({
-		imageRef: z.string().min(1, m.images_image_required()),
-		tag: z.string().optional().default('latest')
+		imageRef: z.string().trim().min(1, m.images_image_required()),
+		tag: z
+			.string()
+			.trim()
+			.transform((tag) => tag || 'latest')
 	});
 
-	const form = createForm<typeof formSchema>(formSchema, {
-		imageRef: '',
-		tag: 'latest'
+	const form = $derived.by(() => {
+		void open;
+		return createForm(formSchema, {
+			imageRef: '',
+			tag: 'latest'
+		});
 	});
 
-	let isPulling = $state(false);
-	let pickedEnvironmentId = $state('');
+	let pickedEnvironmentId = $derived.by(() => {
+		void open;
+		return '';
+	});
 	const environmentId = $derived(destinationEnvironmentId(pickedEnvironmentId, 'images:pull'));
 
 	async function handleSubmit() {
 		const data = form.validate();
 		if (!data) return;
 
-		isPulling = true;
-
-		let imageName = data.imageRef.trim();
-		let imageTag = data.tag?.trim() || 'latest';
+		let imageName = data.imageRef;
+		let imageTag = data.tag;
 
 		if (imageName.includes(':')) {
 			const lastColonIndex = imageName.lastIndexOf(':');
@@ -51,9 +57,8 @@
 		}
 
 		const fullImageName = `${imageName}:${imageTag}`;
-		open = false;
-		isPulling = false;
 		void drainPullStream(fullImageName, environmentId);
+		open = false;
 	}
 
 	async function drainPullStream(fullImageName: string, targetEnvironmentId: string) {
@@ -67,21 +72,10 @@
 		}
 		onPullFinished(true, fullImageName);
 	}
-
-	function handleOpenChange(newOpenState: boolean) {
-		if (!newOpenState && isPulling) {
-			return;
-		}
-
-		open = newOpenState;
-		pickedEnvironmentId = '';
-		form.reset();
-	}
 </script>
 
 <ResponsiveDialog.Root
-	{open}
-	onOpenChange={handleOpenChange}
+	bind:open
 	variant="sheet"
 	title={m.images_pull_image()}
 	description={m.images_pull_description()}
@@ -110,6 +104,6 @@
 	</form>
 
 	{#snippet footer()}
-		<SheetFooterActions bind:open submitAction="pull" onSubmit={handleSubmit} submitDisabled={isPulling} />
+		<SheetFooterActions bind:open submitAction="pull" onSubmit={handleSubmit} />
 	{/snippet}
 </ResponsiveDialog.Root>

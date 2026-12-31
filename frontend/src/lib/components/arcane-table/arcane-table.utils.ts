@@ -1,10 +1,9 @@
 import type { ColumnFiltersState, RowData, RowModel } from '@tanstack/table-core';
 
-import type { EnvironmentRef } from '#lib/stores/environment.store.svelte.js';
+import type { EnvironmentRef, TablePreferences } from '#lib/types/api.js';
 import type { FilterMap, FilterValue, SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 import type { TableDisplayEntry } from '#lib/types/ui/tabledisplay.js';
 import type { PersistedPreferencesSnapshot } from '#lib/types/ui/tablepreferences.js';
-import type { TablePreferences } from '#lib/types/user.js';
 import { ENVIRONMENT_FILTER, environmentFilterIds, rowKey } from '#lib/utils/environments.js';
 
 import type { CardSlot, GroupedData } from './arcane-table.types.svelte';
@@ -26,7 +25,11 @@ export function toFilterMap(filters: ColumnFiltersState): FilterMap {
 		if (Array.isArray(value)) {
 			if (value.length === 0) continue;
 			out[id] = value as FilterValue;
-		} else if (typeof value === 'number' || typeof value === 'boolean' || (typeof value === 'string' && value.trim() !== '')) {
+		} else if (
+			typeof value === 'number' ||
+			typeof value === 'boolean' ||
+			(typeof value === 'string' && value.trim() !== '')
+		) {
 			out[id] = value as FilterValue;
 		}
 	}

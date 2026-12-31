@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
 	import { createMutation, useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
@@ -9,7 +10,6 @@
 	import type { ActionButton } from '#lib/components/action-button-group/types.js';
 	import { confirmProjectRedeploy } from '#lib/components/deploy-split-button/confirm-redeploy.js';
 	import DeployOptionsMenuItems from '#lib/components/deploy-split-button/deploy-options-menu-items.svelte';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { useEnvironmentSettings } from '#lib/hooks/use-environment-settings.svelte.js';
 	import { TerminalIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -19,9 +19,7 @@
 	import { deployOptionsStore } from '#lib/stores/deploy-options.store.svelte.js';
 	import { environmentStore, LOCAL_DOCKER_ENVIRONMENT_ID } from '#lib/stores/environment.store.svelte.js';
 	import { operationWatchStore, type OperationWatch } from '#lib/stores/operation-watch.store.svelte.js';
-	import type { MessageResponse } from '#lib/types/base.js';
-	import type { ContainerDetails } from '#lib/types/container.js';
-	import type { Project, ProjectDeployOptions } from '#lib/types/project.js';
+	import type { ContainerDetails, MessageResponse, Project, ProjectDeployOptions } from '#lib/types/api.js';
 	import { activityToastOptions, activityIdFromStreamFrame, extractActivityId } from '#lib/utils/activity-toast.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
@@ -175,7 +173,7 @@
 
 	// Set from the redeploy stream's started frame so the success toast can link
 	// to the activity.
-	let redeployActivityId = $state<string | undefined>(undefined);
+	let redeployActivityId: string | undefined;
 
 	const redeployMutation = createMutation(() => ({
 		mutationKey: ['action', 'redeploy', type, id],
@@ -189,7 +187,9 @@
 			pullPolicy?: ProjectDeployOptions['pullPolicy'];
 		}) => {
 			if (type === 'container') {
-				return tryCatch<ContainerDetails | Project>(containerService.redeployContainer(target.id, target.environmentId));
+				return tryCatch<ContainerDetails | Project>(
+					containerService.redeployContainer(target.id, target.environmentId)
+				);
 			}
 			// Taken inside mutationFn so cancelling the confirm dialog doesn't
 			// spend the single-shot recreateVolumes opt-in.
@@ -226,7 +226,9 @@
 					containerService.deleteContainer(target.id, { volumes: removeVolumes, environmentId: target.environmentId })
 				);
 			}
-			return tryCatch<MessageResponse | void>(projectService.destroyProject(target.id, removeVolumes, target.environmentId));
+			return tryCatch<MessageResponse | void>(
+				projectService.destroyProject(target.id, removeVolumes, target.environmentId)
+			);
 		},
 		onMutate: () => setLoading('remove', true),
 		onSettled: () => setLoading('remove', false)
@@ -249,19 +251,29 @@
 	type ActionTarget = { id: string; environmentId: string };
 	const actionTarget = (): ActionTarget => ({ id, environmentId });
 	const canStart = $derived(
-		type === 'container' ? hasPermission('containers:start', environmentId) : hasPermission('projects:deploy', environmentId)
+		type === 'container'
+			? hasPermission('containers:start', environmentId)
+			: hasPermission('projects:deploy', environmentId)
 	);
 	const canStop = $derived(
-		type === 'container' ? hasPermission('containers:stop', environmentId) : hasPermission('projects:down', environmentId)
+		type === 'container'
+			? hasPermission('containers:stop', environmentId)
+			: hasPermission('projects:down', environmentId)
 	);
 	const canRestart = $derived(
-		type === 'container' ? hasPermission('containers:restart', environmentId) : hasPermission('projects:restart', environmentId)
+		type === 'container'
+			? hasPermission('containers:restart', environmentId)
+			: hasPermission('projects:restart', environmentId)
 	);
 	const canRedeploy = $derived(
-		type === 'container' ? hasPermission('containers:redeploy', environmentId) : hasPermission('projects:deploy', environmentId)
+		type === 'container'
+			? hasPermission('containers:redeploy', environmentId)
+			: hasPermission('projects:deploy', environmentId)
 	);
 	const canRemove = $derived(
-		type === 'container' ? hasPermission('containers:delete', environmentId) : hasPermission('projects:delete', environmentId)
+		type === 'container'
+			? hasPermission('containers:delete', environmentId)
+			: hasPermission('projects:delete', environmentId)
 	);
 	const canPull = $derived(type === 'project' && hasPermission('projects:deploy', environmentId));
 	const canBuild = $derived(type === 'project' && hasPermission('projects:deploy', environmentId));
@@ -277,12 +289,14 @@
 			const target = actionTarget();
 			const originPathname = page.url.pathname;
 			const originEnv = page.url.searchParams.get('env');
+			let title = m.common_remove_title({ resource: m.resource_container() });
 			let message = m.common_confirm_removal_message({ type: m.container() });
 			if (type === 'project') {
+				title = m.common_destroy_title({ resource: m.resource_project() });
 				message = m.common_confirm_destroy_message({ type: m.project() });
 			}
 			openConfirmDialog({
-				title: type === 'project' ? m.compose_destroy() : m.common_confirm_removal_title(),
+				title,
 				message,
 				confirm: {
 					label: type === 'project' ? m.compose_destroy() : m.common_remove(),
@@ -354,7 +368,7 @@
 		}
 		if (type === 'container') {
 			openConfirmDialog({
-				title: m.container_confirm_redeploy_title(),
+				title: m.common_redeploy_title({ resource: m.resource_container() }),
 				message: m.container_confirm_redeploy_message(),
 				confirm: {
 					label: m.common_redeploy(),

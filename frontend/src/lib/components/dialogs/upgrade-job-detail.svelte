@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { cn } from '@getarcaneapp/ui/utils';
+
 	import { SuccessIcon, ClockIcon, ArrowDownIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { MANAGER_ENVIRONMENT_ID } from '#lib/stores/upgrade-job.store.svelte.js';
-	import type { UpgradeJobResult } from '#lib/types/system.js';
-	import { cn } from '#lib/utils.js';
+	import type { UpgradeJobResult } from '#lib/types/api.js';
 
 	import UpdateAllElapsed from './update-all-elapsed.svelte';
 	import { formatUpgradeVersions, upgradeStages, upgradeStatusDisplay } from './upgrade-job';
@@ -76,12 +77,22 @@
 							{@render stageLabel(entry)}
 						</span>
 						{#if index === stageIndex && result.stageStartedAt}
-							<UpdateAllElapsed class="shrink-0 text-xs font-normal text-muted-foreground" since={result.stageStartedAt} />
+							<UpdateAllElapsed
+								class="shrink-0 text-xs font-normal text-muted-foreground"
+								since={result.stageStartedAt}
+							/>
 						{/if}
 					</li>
 				{/each}
 			</ol>
 		{/if}
 	</div>
-	<UpgradeLogViewer {logs} active={result.status === 'updating'} {expanded} {ontoggle} class="flex-1" contentClass="flex-1" />
+	<UpgradeLogViewer
+		{logs}
+		active={result.status === 'updating'}
+		{expanded}
+		{ontoggle}
+		class="flex-1"
+		contentClass="flex-1"
+	/>
 </div>

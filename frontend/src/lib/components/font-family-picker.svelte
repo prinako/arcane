@@ -1,15 +1,14 @@
 <script lang="ts">
-	import { browser } from '$app/env';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Input } from '@getarcaneapp/ui/input';
 	import { toast } from 'svelte-sonner';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import SearchableSelect from '#lib/components/form/searchable-select.svelte';
 	import SelectWithLabel from '#lib/components/form/select-with-label.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import { SearchIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
-	import type { UserPreferences } from '#lib/types/user.js';
+	import type { UserPreferences } from '#lib/types/api.js';
 	import { toFontFamily, type FontSlot } from '#lib/utils/theme.svelte.js';
 	import { saveUserPreferences } from '#lib/utils/user-preferences.js';
 
@@ -64,8 +63,8 @@
 	const customError = $derived(isValidFontName(customFont.trim()) ? null : m.font_name_invalid());
 	const previewFamily = $derived(customMode && !customError ? toFontFamily(customFont) : null);
 
-	const canBrowseFonts = browser && 'queryLocalFonts' in window;
-	let installedFonts = $state<string[] | null>(null);
+	const canBrowseFonts = 'queryLocalFonts' in window;
+	let installedFonts = $state.raw<string[] | null>(null);
 	let loadingFonts = $state(false);
 	const installedFontItems = $derived(installedFonts?.map((family) => ({ value: family, label: family })) ?? []);
 
@@ -77,7 +76,9 @@
 		loadingFonts = true;
 		try {
 			const fonts = (await (window as LocalFontWindow).queryLocalFonts?.()) ?? [];
-			installedFonts = [...new Set(fonts.map((font) => font.family))].filter(isValidFontName).sort((a, b) => a.localeCompare(b));
+			installedFonts = [...new Set(fonts.map((font) => font.family))]
+				.filter(isValidFontName)
+				.sort((a, b) => a.localeCompare(b));
 		} catch (error) {
 			toast.error(m.installed_fonts_unavailable(), { description: error instanceof Error ? error.message : undefined });
 		} finally {
@@ -162,7 +163,7 @@
 	<p
 		class={[
 			'truncate text-sm text-muted-foreground',
-			previewFamily ? 'font-(family-name:--preview-font)' : PREVIEW_CLASSES[kind]
+			previewFamily ? 'font-(family-name:--preview-font) tracking-normal' : PREVIEW_CLASSES[kind]
 		]}
 		style:--preview-font={previewFamily && `${previewFamily}, ${PREVIEW_FALLBACKS[kind]}`}
 	>

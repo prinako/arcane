@@ -1,14 +1,18 @@
 <script lang="ts" module>
 	import { m } from '#lib/paraglide/messages.js';
 
-	export function scopeLabel(allEnvironments: boolean, environmentIds: string[], envNameById: Map<string, string>): string {
+	export function scopeLabel(
+		allEnvironments: boolean,
+		environmentIds: string[],
+		envNameById: Map<string, string>
+	): string {
 		if (allEnvironments || environmentIds.length === 0) return m.all_environments();
 		return environmentIds.map((id) => envNameById.get(id) ?? id).join(', ');
 	}
 </script>
 
 <script lang="ts">
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Badge } from '@getarcaneapp/ui/badge';
 
 	let {
 		allEnvironments,

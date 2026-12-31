@@ -1,11 +1,10 @@
 <script lang="ts">
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Skeleton } from '@getarcaneapp/ui/skeleton';
+
 	import { m } from '#lib/paraglide/messages.js';
 	import { environmentColor } from '#lib/stores/environment-colors.store.svelte.js';
-	import type { EnvironmentRef } from '#lib/stores/environment.store.svelte.js';
-	import type { SystemDiskUsage } from '#lib/types/system.js';
-	import type { EnvironmentFailure } from '#lib/utils/environments.js';
+	import type { EnvironmentFailure, EnvironmentRef, SystemDiskUsage } from '#lib/types/api.js';
 	import { bytes } from '#lib/utils/formatting.js';
 
 	import { totalReclaimableBytes } from '../overview.helpers';
@@ -73,7 +72,9 @@
 	{:else if total === 0}
 		<div class="space-y-1 py-2">
 			<p class="text-sm text-muted-foreground">
-				{failed || (usage.length === 0 && failedEnvironments.length > 0) ? m.common_unavailable() : m.nothing_to_reclaim()}
+				{failed || (usage.length === 0 && failedEnvironments.length > 0)
+					? m.common_unavailable()
+					: m.nothing_to_reclaim()}
 			</p>
 			<FailedEnvironmentsNote {failedEnvironments} />
 		</div>
@@ -117,7 +118,9 @@
 								></span>
 								<span class="truncate font-medium">{entry.environment.name}</span>
 							</span>
-							<span class="whitespace-nowrap text-muted-foreground tabular-nums">{bytes.format(entry.bytes) ?? '-'}</span>
+							<span class="whitespace-nowrap text-muted-foreground tabular-nums">
+								{bytes.format(entry.bytes) ?? '-'}
+							</span>
 						</li>
 					{/each}
 				</ul>
