@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as Empty from '@getarcaneapp/ui/empty';
+
 	import { AlertIcon, ArrowLeftIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -16,23 +18,23 @@
 	} = $props();
 </script>
 
-<div class="flex min-h-screen items-center justify-center">
-	<div class="text-center">
-		<div class="mb-6 inline-flex rounded-full bg-muted/50 p-6">
-			<AlertIcon class="size-10 text-muted-foreground" />
-		</div>
-		<h2 class="mb-3 text-2xl font-medium">{m.common_not_found_title({ resource })}</h2>
-		<p class="mb-8 max-w-md text-center text-muted-foreground">
-			{m.common_not_found_description({ resource: resource.toLowerCase() })}
-		</p>
-		<div class="flex justify-center gap-4">
-			<ArcaneButton action="base" href={backHref}>
-				<ArrowLeftIcon class="size-4" />
-				{m.common_back_to({ resource: resourceListTitle })}
-			</ArcaneButton>
-			<ArcaneButton action="refresh" onclick={onRetry}>
-				{m.common_retry()}
-			</ArcaneButton>
-		</div>
-	</div>
+<div class="flex h-full flex-1 flex-col items-center justify-center p-8">
+	<Empty.Root class="flex-none">
+		<Empty.Header>
+			<Empty.Media>
+				<AlertIcon class="size-16 text-destructive" aria-hidden="true" />
+			</Empty.Media>
+			<Empty.Title>{m.common_not_found_title({ resource })}</Empty.Title>
+			<Empty.Description>{m.common_not_found_description({ resource: resource.toLowerCase() })}</Empty.Description>
+		</Empty.Header>
+		<Empty.Content>
+			<div class="flex flex-wrap justify-center gap-3">
+				<ArcaneButton action="base" href={backHref}>
+					<ArrowLeftIcon class="size-4" />
+					{m.common_back_to({ resource: resourceListTitle })}
+				</ArcaneButton>
+				<ArcaneButton action="refresh" customLabel={m.common_retry()} onclick={onRetry} />
+			</div>
+		</Empty.Content>
+	</Empty.Root>
 </div>

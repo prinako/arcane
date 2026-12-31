@@ -1,8 +1,8 @@
 <script lang="ts" generics="TData extends Record<string, any>">
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
 	import type { Snippet } from 'svelte';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { TABLE_PAGE_SIZE_ALL, TABLE_PAGE_SIZE_OPTIONS } from '#lib/constants/table-pagination.js';
 	import { EyeOnIcon, ArrowUpIcon, ArrowDownIcon, ArrowsUpDownIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -42,7 +42,9 @@
 		return table.getAllColumns().filter((col) => col.getCanSort() && isSortVisible(col.id, col.getIsVisible()));
 	});
 	const activeSort = $derived(table?.atoms.sorting.get()[0]);
-	const activeSortColumn = $derived(activeSort ? sortableColumns.find((col) => col.id === String(activeSort.id)) : undefined);
+	const activeSortColumn = $derived(
+		activeSort ? sortableColumns.find((col) => col.id === String(activeSort.id)) : undefined
+	);
 	const activeSortDirection = $derived.by(() => {
 		if (!activeSortColumn) return '';
 		if (activeSort?.desc) return 'desc';
@@ -153,9 +155,11 @@
 						</DropdownMenu.CheckboxItem>
 					{/each}
 				{:else if table}
-					{#each table
-						.getAllColumns()
-						.filter((col) => typeof col.accessorFn !== 'undefined' && col.getCanHide()) as column (column)}
+					{#each
+						table
+							.getAllColumns()
+							.filter((col) => typeof col.accessorFn !== 'undefined' && col.getCanHide()) as column (column.id)
+					}
 						{const headerText = $derived(column.columnDef.meta?.title ?? column.id)}
 						<DropdownMenu.CheckboxItem
 							checked={column.getIsVisible()}

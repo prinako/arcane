@@ -1,6 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
-import type { DockerInfo } from '#lib/types/dockerinfo.js';
-import type { PodmanInfo, PodmanInfoIDMap, PodmanStatus } from '#lib/types/podman.js';
+import type { DockerInfo, PodmanInfo, PodmanInfoIDMap, PodmanStatus } from '#lib/types/api.js';
 import { bytes, firstLine, formatDateTimeShort } from '#lib/utils/formatting.js';
 
 type Value = string | number | null | undefined;
@@ -117,7 +116,10 @@ export function dockerEngineView(docker: DockerInfo): EngineView {
 
 	const labelSections: EngineSection[] = [];
 	if (docker.Labels && docker.Labels.length > 0) {
-		labelSections.push({ title: m.docker_info_labels_section(), rows: [{ kind: 'tags', items: docker.Labels, mono: true }] });
+		labelSections.push({
+			title: m.docker_info_labels_section(),
+			rows: [{ kind: 'tags', items: docker.Labels, mono: true }]
+		});
 	}
 
 	return {
@@ -180,7 +182,11 @@ export function dockerEngineView(docker: DockerInfo): EngineView {
 			{
 				title: `${m.resource_networks_cap()} & ${m.docker_info_proxy_label()}`,
 				rows: [
-					info(m.docker_info_ipv4_forwarding(), docker.IPv4Forwarding ? m.common_enabled() : m.common_disabled(), false),
+					info(
+						m.docker_info_ipv4_forwarding(),
+						docker.IPv4Forwarding ? m.common_enabled() : m.common_disabled(),
+						false
+					),
 					info(m.docker_info_http_proxy(), docker.HttpProxy),
 					info(m.docker_info_https_proxy(), docker.HttpsProxy),
 					noProxyRow,
@@ -209,7 +215,6 @@ export function dockerEngineView(docker: DockerInfo): EngineView {
 				caps: [
 					{ label: m.docker_info_memory_limit_label(), value: docker.MemoryLimit },
 					{ label: m.docker_info_swap_limit_label(), value: docker.SwapLimit },
-					{ label: m.docker_info_kernel_memory_tcp_label(), value: docker.KernelMemoryTCP },
 					{ label: m.docker_info_cpu_cfs_period_label(), value: docker.CpuCfsPeriod },
 					{ label: m.docker_info_cpu_cfs_quota_label(), value: docker.CpuCfsQuota },
 					{ label: m.docker_info_cpu_shares_label(), value: docker.CPUShares },
@@ -262,7 +267,11 @@ export function podmanEngineView(podman: PodmanInfo, status: PodmanStatus): Engi
 				title: m.docker_info_system_section(),
 				rows: [
 					...present(m.hostname(), host.hostname),
-					...present(m.docker_info_os_label(), codename ? `${distributionLabel} (${codename})` : distributionLabel, false),
+					...present(
+						m.docker_info_os_label(),
+						codename ? `${distributionLabel} (${codename})` : distributionLabel,
+						false
+					),
 					...present(m.docker_info_kernel_version_label(), host.kernel),
 					...present(m.common_architecture(), host.arch),
 					...present(m.podman_info_swap(), host.swapTotal ? bytes.format(host.swapTotal) : null, false),

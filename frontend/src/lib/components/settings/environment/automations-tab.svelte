@@ -1,15 +1,17 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { Input } from '@getarcaneapp/ui/input';
+	import { Switch } from '@getarcaneapp/ui/switch';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import type { Snippet } from 'svelte';
 
 	import SelectWithLabel from '#lib/components/form/select-with-label.svelte';
+	import JobScheduleButton from '#lib/components/job-card/job-schedule-button.svelte';
 	import JobScheduleDialog from '#lib/components/job-card/job-schedule-dialog.svelte';
+	import { scheduleLabel } from '#lib/components/job-card/job-status.js';
 	import MixedValuesPopover from '#lib/components/settings/mixed-values-popover.svelte';
 	import SettingsRow from '#lib/components/settings/settings-row.svelte';
 	import SettingsSection from '#lib/components/settings/settings-section.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { ClockIcon, EditIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { containerListQuery } from '#lib/query/containers.js';
@@ -17,8 +19,7 @@
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { jobScheduleService } from '#lib/services/job-schedule-service.js';
 	import { featureStore } from '#lib/stores/features.store.svelte.js';
-	import type { ContainerSummary } from '#lib/types/container.js';
-	import type { JobScheduleConfig } from '#lib/types/jobschedule.js';
+	import type { ContainerSummary, JobScheduleConfig } from '#lib/types/api.js';
 	import type { FormInput } from '#lib/types/ui/form.js';
 	import type { MixedSettingValue } from '#lib/types/ui/settings.js';
 	import { hasPermission } from '#lib/utils/auth.js';
@@ -79,19 +80,23 @@
 		new Map((scheduleQuery.data?.byEnvironment ?? []).map(({ environment, data }) => [environment.id, data]))
 	);
 
-	const jobListEnvironments = $derived(environments.filter((environment) => hasPermission('jobs:list', environment.id)));
+	const jobListEnvironments = $derived(
+		environments.filter((environment) => hasPermission('jobs:list', environment.id))
+	);
 	const jobListQuery = createQuery(() => ({
 		...jobAutomationsQuery(jobListEnvironments),
 		enabled: jobListEnvironments.length > 0
 	}));
 	const scheduleTimezone = $derived(
-		[...new Set((jobListQuery.data?.byEnvironment ?? []).flatMap(({ data }) => (data.timezone ? [data.timezone] : [])))].join(
-			', '
-		)
+		[
+			...new Set((jobListQuery.data?.byEnvironment ?? []).flatMap(({ data }) => (data.timezone ? [data.timezone] : [])))
+		].join(', ')
 	);
 
 	const canEditSchedules = $derived(environments.every((environment) => hasPermission('jobs:update', environment.id)));
-	const containerEnvironments = $derived(environments.filter((environment) => hasPermission('containers:list', environment.id)));
+	const containerEnvironments = $derived(
+		environments.filter((environment) => hasPermission('containers:list', environment.id))
+	);
 
 	// Keep independently locked or mixed settings editable through their own controls.
 	const combineDeployment = $derived(
@@ -181,7 +186,7 @@
 	// Rows merge same-named containers from several environments, so a label only decides a row when all of them carry it.
 	const containersByName = $derived(Map.groupBy(containersQuery.data?.data ?? [], containerName));
 
-	let scheduleTarget = $state<{ key: ScheduleKey; name: string; value?: string } | null>(null);
+	let scheduleTarget = $state.raw<{ key: ScheduleKey; name: string; value?: string } | null>(null);
 	let scheduleOpen = $state(false);
 
 	// Agents that predate the mode settings do not report them, so their inputs can be missing.
@@ -195,14 +200,16 @@
 	// While the selected environments use different modes the list means different things for them.
 	const autoUpdateModeMixed = $derived(containerModes.every && autoUpdateMode?.value == null);
 	const autoHealModeMixed = $derived(containerModes.every && autoHealMode?.value == null);
-	const autoUpdateListLocked = $derived(autoUpdateModeMixed || (modesPartlySupported && containerModes.autoUpdateInclude));
+	const autoUpdateListLocked = $derived(
+		autoUpdateModeMixed || (modesPartlySupported && containerModes.autoUpdateInclude)
+	);
 	const autoHealListLocked = $derived(autoHealModeMixed || (modesPartlySupported && containerModes.autoHealInclude));
 	const containerModeOptions = [
 		{ value: 'exclude', label: m.all_except_the_listed_ones() },
 		{ value: 'include', label: m.only_the_listed_ones() }
 	];
 	// Switching the mode gives a list the opposite meaning, so it is cleared and restored if the switch is undone.
-	let clearedLists = $state<Partial<Record<ContainerListKey, ClearedList>>>({});
+	let clearedLists = $state.raw<Partial<Record<ContainerListKey, ClearedList>>>({});
 	// A list that differs between environments or is set by an environment variable cannot be cleared with the
 	// mode change, so the mode stays as it is until the list can change too.
 	const autoUpdateModeBlocked = $derived(modeBlocked('autoUpdateExcludedContainers'));
@@ -216,7 +223,10 @@
 			.join('\n\n')
 	);
 	const autoUpdateListHelp = $derived(
-		[clearedHint('autoUpdateExcludedContainers', autoUpdateMode?.value), autoUpdateModeMixed ? m.mixed_modes_list_hint() : '']
+		[
+			clearedHint('autoUpdateExcludedContainers', autoUpdateMode?.value),
+			autoUpdateModeMixed ? m.mixed_modes_list_hint() : ''
+		]
 			.filter(Boolean)
 			.join(' ') || undefined
 	);
@@ -290,21 +300,11 @@
 			clearedLists = { ...clearedLists, [listKey]: undefined };
 			return;
 		}
-		clearedLists = { ...clearedLists, [listKey]: listInput.value.trim() ? { list: listInput.value, mode: previous } : undefined };
+		clearedLists = {
+			...clearedLists,
+			[listKey]: listInput.value.trim() ? { list: listInput.value, mode: previous } : undefined
+		};
 		listInput.value = '';
-	}
-
-	function scheduleLabel(value: string): string {
-		if (value === '0 * * * *') return m.jobs_cron_example_hourly();
-		if (value === '0 */6 * * *') return m.jobs_cron_example_every_6hours();
-		if (value === '0 0 * * *') return m.jobs_cron_example_daily();
-		const minutes = Number(/^\*\/(\d+) \* \* \* \*$/.exec(value)?.[1]);
-		if (minutes > 1 && minutes < 60 && 60 % minutes === 0) {
-			return m.every_n_minutes({ count: minutes });
-		}
-		const daily = /^([0-5]?\d) ([01]?\d|2[0-3]) \* \* \*$/.exec(value);
-		if (daily?.[1] && daily[2]) return m.daily_at_time({ time: `${daily[2].padStart(2, '0')}:${daily[1].padStart(2, '0')}` });
-		return value;
 	}
 
 	function scheduleValues(key: ScheduleKey): string[] {
@@ -332,7 +332,9 @@
 	}
 
 	async function saveSchedule(update: Record<string, string>) {
-		await actAcrossEnvironments(environments, (scope, config) => jobScheduleService.updateJobSchedules(update, scope, config));
+		await actAcrossEnvironments(environments, (scope, config) =>
+			jobScheduleService.updateJobSchedules(update, scope, config)
+		);
 		await Promise.all(
 			listScopes(environments.map((environment) => environment.id)).map((scope) =>
 				queryClient.invalidateQueries({ queryKey: queryKeys.jobs.list(scope) })
@@ -365,22 +367,11 @@
 			{/if}
 		</span>
 	{:else if values[0]}
-		<button
-			type="button"
-			title={values[0]}
-			class="inline-flex min-w-0 items-center gap-1.5 rounded-sm text-xs-plus text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-			disabled={!canEditSchedules}
-			onclick={() => openSchedule(key, name)}
-		>
-			<ClockIcon class="size-3.5" />
-			<span class="sr-only">{m.jobs_schedule()}:</span>
-			<span class="truncate">{scheduleLabel(values[0])}</span>
-			{#if canEditSchedules}
-				<EditIcon class="size-3" />
-			{/if}
-		</button>
+		<JobScheduleButton schedule={values[0]} disabled={!canEditSchedules} onclick={() => openSchedule(key, name)} />
 	{:else}
-		<span class="text-sm text-muted-foreground">{scheduleQuery.isLoading ? m.common_loading() : m.common_unavailable()}</span>
+		<span class="text-sm text-muted-foreground">
+			{scheduleQuery.isLoading ? m.common_loading() : m.common_unavailable()}
+		</span>
 	{/if}
 {/snippet}
 
@@ -414,7 +405,9 @@
 			for="auto-update-mode"
 			label={m.containers_to_update()}
 			description={m.choose_update_scope()}
-			info={autoUpdateIncludeMode ? m.containers_to_update_description({ label: `${AUTO_UPDATE_LABEL}=true` }) : undefined}
+			info={
+				autoUpdateIncludeMode ? m.containers_to_update_description({ label: `${AUTO_UPDATE_LABEL}=true` }) : undefined
+			}
 			class="p-0"
 			helpText={autoUpdateModeBlocked ? m.mode_change_blocked_hint() : undefined}
 			lock={lock('autoUpdateMode')}
@@ -588,7 +581,20 @@
 {/snippet}
 
 {#snippet patchOptions()}
-	{#each [{ key: 'imageAutoPatchRefresh', label: m.refresh_upstream_images(), description: m.refresh_upstream_images_description() }, { key: 'imageAutoPatchDeploy', label: m.deploy_patched_images(), description: m.deploy_patched_images_description() }] as const as option (option.key)}
+	{#each
+		[
+			{
+				key: 'imageAutoPatchRefresh',
+				label: m.refresh_upstream_images(),
+				description: m.refresh_upstream_images_description()
+			},
+			{
+				key: 'imageAutoPatchDeploy',
+				label: m.deploy_patched_images(),
+				description: m.deploy_patched_images_description()
+			}
+		] as const as option (option.key)
+	}
 		{#if formInputs[option.key] && !(combineDeployment && option.key === 'imageAutoPatchDeploy')}
 			<SettingsRow
 				for={option.key}
@@ -674,7 +680,10 @@
 			{/snippet}
 		</SettingsRow>
 	{/if}
-	{#if formInputs.imageAutoPatchSources && (formInputs.imageAutoPatchRefresh?.value || formInputs.imageAutoPatchDeploy?.value)}
+	{#if
+		formInputs.imageAutoPatchSources &&
+		(formInputs.imageAutoPatchRefresh?.value || formInputs.imageAutoPatchDeploy?.value)
+	}
 		<SettingsRow
 			label={m.patch_automation_sources()}
 			description={m.patch_automation_sources_description()}
@@ -754,15 +763,19 @@
 						{m.enabled_on_some_agents()}
 					{:else}
 						<span
-							class={enabled
-								? 'size-2 shrink-0 rounded-full bg-primary'
-								: 'size-2 shrink-0 rounded-full border border-muted-foreground'}
+							class={
+								enabled
+									? 'size-2 shrink-0 rounded-full bg-primary'
+									: 'size-2 shrink-0 rounded-full border border-muted-foreground'
+							}
 						></span>
 						{enabled ? m.on() : m.off()}
 					{/if}
 					{#if values[0]}
 						<span aria-hidden="true" class="hidden sm:inline">·</span>
-						<span class="hidden truncate sm:inline">{values.length > 1 ? m.varies_by_agent() : scheduleLabel(values[0])}</span>
+						<span class="hidden truncate sm:inline">
+							{values.length > 1 ? m.varies_by_agent() : scheduleLabel(values[0])}
+						</span>
 					{/if}
 				</span>
 				{#if job.error}<span class="text-xs text-destructive">{job.error}</span>{/if}
@@ -781,7 +794,9 @@
 					layout="switch"
 					lock={lock(key)}
 					mixed={mixed(key)}
-					helpText={key === 'autoUpdate' && !formInputs.pollingEnabled.value ? m.auto_update_requires_watcher() : undefined}
+					helpText={
+						key === 'autoUpdate' && !formInputs.pollingEnabled.value ? m.auto_update_requires_watcher() : undefined
+					}
 				>
 					{#snippet children({ describedBy })}
 						<Switch

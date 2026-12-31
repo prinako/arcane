@@ -1,7 +1,6 @@
 <script lang="ts">
+	import { cn } from '@getarcaneapp/ui/utils';
 	import type { Snippet } from 'svelte';
-
-	import { cn } from '#lib/utils.js';
 
 	interface Props {
 		label: string;
@@ -14,7 +13,15 @@
 		compact?: boolean;
 	}
 
-	let { label, children, valueFormat = 'code', stacked = false, valueTitle, class: className, compact = false }: Props = $props();
+	let {
+		label,
+		children,
+		valueFormat = 'code',
+		stacked = false,
+		valueTitle,
+		class: className,
+		compact = false
+	}: Props = $props();
 </script>
 
 <div class={cn('flex min-w-0 flex-col gap-1 border-b border-border/50', compact ? 'py-2' : 'py-3', className)}>

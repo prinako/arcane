@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { ResolvedPathname } from '$app/types';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as Empty from '@getarcaneapp/ui/empty';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
 	import { AlertIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -16,7 +15,6 @@
 
 	let { fallbackTitle, backLabel, backHref }: Props = $props();
 
-	const status = $derived(page.status ?? 500);
 	const message = $derived(page.error?.message ?? m.error_generic());
 </script>
 
@@ -27,7 +25,7 @@
 				<AlertIcon class="size-16 text-destructive" aria-hidden="true" />
 			</Empty.Media>
 			<Empty.Title>
-				{status === 404 ? m.error_not_found() : fallbackTitle}
+				{page.status === 404 ? m.error_not_found() : fallbackTitle}
 			</Empty.Title>
 			<Empty.Description>
 				{message}
@@ -35,7 +33,7 @@
 		</Empty.Header>
 		<Empty.Content>
 			<div class="flex flex-col items-center gap-3">
-				<ArcaneButton action="base" customLabel={backLabel} onclick={() => goto(backHref)} />
+				<ArcaneButton action="base" customLabel={backLabel} href={backHref} />
 			</div>
 		</Empty.Content>
 	</Empty.Root>

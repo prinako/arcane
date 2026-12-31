@@ -1,17 +1,18 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as Dialog from '@getarcaneapp/ui/dialog';
+	import { IsMobile } from '@getarcaneapp/ui/hooks/is-mobile';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
+	import { cn } from '@getarcaneapp/ui/utils';
 	import { createQueries, createQuery } from '@tanstack/svelte-query';
 	import type { Attachment } from 'svelte/attachments';
 	import { slide } from 'svelte/transition';
 
 	import MarkdownContent from '#lib/components/markdown-content.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import Spinner from '#lib/components/ui/spinner/spinner.svelte';
-	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { SuccessIcon, AlertIcon, ArrowRightIcon, ExternalLinkIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { upgradeAvailableQuery, upgradeVersionInfoQuery } from '#lib/query/system.js';
+	import { releaseNotesQuery, upgradeAvailableQuery, upgradeVersionInfoQuery } from '#lib/query/system.js';
 	import { APIError } from '#lib/services/api-service.js';
 	import systemUpgradeService from '#lib/services/api/system-upgrade-service.js';
 	import { clientStream } from '#lib/stores/client-stream.js';
@@ -19,9 +20,7 @@
 	import { environmentStore, isLocalDockerDisabled } from '#lib/stores/environment.store.svelte.js';
 	import { MANAGER_ENVIRONMENT_ID, isActiveUpgradeJob, upgradeJobStore } from '#lib/stores/upgrade-job.store.svelte.js';
 	import { versionStore } from '#lib/stores/version.store.svelte.js';
-	import type { UpgradeJob, UpgradeJobResult, UpgradeJobResultStatus, UpgradeJobStage } from '#lib/types/system.js';
-	import type { VersionInfo } from '#lib/types/version.js';
-	import { cn } from '#lib/utils.js';
+	import type { UpgradeJob, UpgradeJobResult, VersionInfo } from '#lib/types/api.js';
 	import { extractApiErrorMessage, handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { isEnvironmentOnline } from '#lib/utils/docker.js';
@@ -58,7 +57,7 @@
 	const narrow = new IsMobile({ honorLayoutMode: false });
 	let logsExpanded = $state(false);
 	let pinnedId = $state<string | null>(null);
-	let foldToggles = $state<Record<string, boolean>>({});
+	let foldToggles = $state.raw<Record<string, boolean>>({});
 	let startAttempt = 0;
 
 	const job = $derived.by(() => {
@@ -161,8 +160,11 @@
 		await onFinished?.();
 	}
 
-	const releaseNotes = $derived(versionInformation?.releaseNotes?.trim() ?? '');
 	const releaseUrl = $derived(versionInformation?.releaseUrl ?? '');
+	const notesQuery = createQuery(() => ({
+		...releaseNotesQuery(MANAGER_ENVIRONMENT_ID, releaseUrl),
+		enabled: !!open && !!releaseUrl
+	}));
 	const releasedAgo = $derived.by(() => {
 		const at = versionInformation?.releasedAt;
 		return at ? formatRelativeTime(at) : '';
@@ -282,7 +284,11 @@
 	const checkingManager = $derived(checkManager && (managerCheck.isPending || managerCheck.isFetching));
 	const managerUpdatesManually = $derived(
 		!debugDemo &&
-			(!checkManager || checkingManager || managerCheck.isError || !managerCheck.data?.canUpgrade || managerCheck.data.error)
+			(!checkManager ||
+				checkingManager ||
+				managerCheck.isError ||
+				!managerCheck.data?.canUpgrade ||
+				managerCheck.data.error)
 	);
 	const managerMessage = $derived.by(() => {
 		if (localDockerDisabled) return m.manager_update_manually();
@@ -307,7 +313,9 @@
 	const failedPlanEnvironments = $derived(
 		versionQueries.failedIndices
 			.map((index) => onlineEnvironments[index])
-			.filter((env): env is NonNullable<typeof env> => !!env && (env.id !== MANAGER_ENVIRONMENT_ID || !managerUpdatesManually))
+			.filter(
+				(env): env is NonNullable<typeof env> => !!env && (env.id !== MANAGER_ENVIRONMENT_ID || !managerUpdatesManually)
+			)
 	);
 
 	const results = $derived(job?.results ?? []);
@@ -346,7 +354,7 @@
 			.filter((r) => r.status === 'failed' && (r.environmentId !== MANAGER_ENVIRONMENT_ID || !managerUpdatesManually))
 			.map((r) => r.environmentId)
 	);
-	const progressColors: Record<UpgradeJobResultStatus, string> = {
+	const progressColors: Record<UpgradeJobResult['status'], string> = {
 		updated: 'bg-success',
 		up_to_date: 'bg-success',
 		updating: 'bg-primary',
@@ -407,13 +415,15 @@
 			return live();
 		};
 		const targetVersion = 'v0.9.2';
-		const enterStage = (row: UpgradeJobResult, stage: UpgradeJobStage, percent: number) => {
+		const enterStage = (row: UpgradeJobResult, stage: NonNullable<UpgradeJobResult['stage']>, percent: number) => {
 			row.stage = stage;
 			row.stageStartedAt = nowInstantString();
 			row.percent = percent;
 			const manager = row.environmentId === MANAGER_ENVIRONMENT_ID;
 			const message =
-				stage === 'reconnecting' && manager ? m.environments_update_all_stage_manager_restart() : upgradeStageLabels[stage]();
+				stage === 'reconnecting' && manager
+					? m.environments_update_all_stage_manager_restart()
+					: upgradeStageLabels[stage]();
 			let context = '';
 			if (stage === 'checking') context = ` version=${row.fromVersion}`;
 			const repository = manager ? 'arcane' : 'arcane-agent';
@@ -431,7 +441,7 @@
 			row.logs = [...(row.logs ?? []), ...lines];
 		};
 		// Enough environments (10) to exercise the scrolling list (#3655).
-		const demo: Array<{ name: string; outcome: UpgradeJobResultStatus; to: string; error?: string }> = [
+		const demo: Array<{ name: string; outcome: UpgradeJobResult['status']; to: string; error?: string }> = [
 			{ name: 'Local Docker', outcome: 'updated', to: targetVersion },
 			{ name: 'palladium', outcome: 'updated', to: targetVersion },
 			{ name: 'naswidc1.ofkm.us', outcome: 'up_to_date', to: 'v0.9.1' },
@@ -496,7 +506,10 @@
 			const level = entry.error ? 'ERROR' : 'INFO';
 			const outcome = upgradeStatusDisplay[entry.outcome].label();
 			const detail = entry.error ? ` error=${JSON.stringify(entry.error)}` : '';
-			row.logs = [...(row.logs ?? []), `time=${nowInstantString()} level=${level} msg=${JSON.stringify(outcome)}${detail}`];
+			row.logs = [
+				...(row.logs ?? []),
+				`time=${nowInstantString()} level=${level} msg=${JSON.stringify(outcome)}${detail}`
+			];
 			return true;
 		};
 		const parallelAgents = Number(settingsStore.current?.upgradeMaxParallelAgents) || 4;
@@ -550,7 +563,9 @@
 						onclick={() => (foldToggles = { ...foldToggles, plan: !planOpen })}
 					>
 						<span class="font-medium">{m.all_environments_count({ count: planEnvironments.length })}</span>
-						<ArrowRightIcon class={cn('ml-auto size-3.5 text-muted-foreground transition-transform', planOpen && 'rotate-90')} />
+						<ArrowRightIcon
+							class={cn('ml-auto size-3.5 text-muted-foreground transition-transform', planOpen && 'rotate-90')}
+						/>
 					</button>
 					{#if planOpen}
 						<div class="max-h-56 overflow-y-auto px-6 pb-1" transition:slide={{ duration: 200 }}>
@@ -568,7 +583,9 @@
 												<span class="flex items-center gap-1.5">
 													<span class="truncate">{env.name}</span>
 													{#if env.id === MANAGER_ENVIRONMENT_ID}
-														<span class="shrink-0 rounded-xl border px-1 text-3xs text-muted-foreground">{m.manager()}</span>
+														<span class="shrink-0 rounded-xl border px-1 text-3xs text-muted-foreground">
+															{m.manager()}
+														</span>
 													{/if}
 												</span>
 											</td>
@@ -599,21 +616,21 @@
 			{/if}
 
 			{#if failedPlanEnvironments.length > 0 && !debugDemo}
-				<div class="flex items-center justify-between gap-3 border-t border-border/60 px-6 py-3 text-sm text-destructive">
+				<div
+					class="flex items-center justify-between gap-3 border-t border-border/60 px-6 py-3 text-sm text-destructive"
+				>
 					<div class="flex min-w-0 items-center gap-2">
 						<AlertIcon class="size-4 shrink-0" />
 						<span class="truncate">
 							{m.images_update_check_failed()}: {failedPlanEnvironments.map((env) => env.name).join(', ')}
 						</span>
 					</div>
-					<Button
-						size="sm"
-						variant="outline"
+					<ArcaneButton
+						action="refresh"
+						customLabel={m.common_retry()}
 						disabled={versionQueries.isFetching}
 						onclick={() => void versionQueries.refetchFailed()}
-					>
-						{m.common_retry()}
-					</Button>
+					/>
 				</div>
 			{/if}
 
@@ -634,8 +651,13 @@
 						{/if}
 					</div>
 					<div class="min-h-0 flex-1 overflow-y-auto px-6 pb-4">
-						{#if releaseNotes}
-							<MarkdownContent markdown={releaseNotes} />
+						{#if notesQuery.data}
+							<MarkdownContent markdown={notesQuery.data} />
+						{:else if notesQuery.isLoading}
+							<div class="flex items-center gap-2 text-sm text-muted-foreground">
+								<Spinner class="size-3.5" />
+								<span>{m.common_loading()}</span>
+							</div>
 						{:else}
 							<p class="text-sm text-muted-foreground italic">{m.update_center_release_notes_unavailable()}</p>
 						{/if}
@@ -647,15 +669,19 @@
 				<Dialog.Header class="flex-row flex-wrap items-center text-left">
 					<Dialog.Title class="flex min-w-0 items-center">
 						{#if phase === 'finished'}
-							{#if failed}<AlertIcon class="mr-2 size-4 text-destructive" />{:else}<SuccessIcon
-									class="mr-2 size-4 text-success"
-								/>{/if}
+							{#if failed}
+								<AlertIcon class="mr-2 size-4 text-destructive" />
+							{:else}
+								<SuccessIcon class="mr-2 size-4 text-success" />
+							{/if}
 						{/if}
 						{title}
 					</Dialog.Title>
-					{#if versionChange}<span class="order-last w-full text-xs text-muted-foreground sm:order-none sm:w-auto">
+					{#if versionChange}
+						<span class="order-last w-full text-xs text-muted-foreground sm:order-none sm:w-auto">
 							{versionChange}
-						</span>{/if}
+						</span>
+					{/if}
 					{#if totalCount > 0}
 						<span class="ml-auto pr-6 text-xs text-muted-foreground tabular-nums">
 							{m.environments_update_all_progress({ done: doneCount, total: totalCount })}
@@ -693,7 +719,9 @@
 			</div>
 
 			{#if totalCount > 0}
-				<div class={cn('flex min-h-0 flex-col border-t border-border/60 md:flex-row', logsExpanded ? 'h-dvh' : 'h-148')}>
+				<div
+					class={cn('flex min-h-0 flex-col border-t border-border/60 md:flex-row', logsExpanded ? 'h-dvh' : 'h-148')}
+				>
 					<!-- Native scroller: ScrollArea's percentage-height viewport resolves to auto
 					     under a max-height-only parent, so it never clips (#3655). -->
 					<div
@@ -777,19 +805,25 @@
 					<p class="text-xs text-muted-foreground sm:mr-auto sm:self-center">
 						{managerMessage}
 					</p>
-					<Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>
+					<ArcaneButton action="cancel" tone="outline" onclick={() => (open = false)} />
 					{#if canConfirm}
-						<Button disabled={!debugDemo && (checkingPlan || planEnvironments.length === 0)} onclick={() => handleConfirm()}>
-							{m.update_all()}
-						</Button>
+						<ArcaneButton
+							action="update"
+							customLabel={m.update_all()}
+							disabled={!debugDemo && (checkingPlan || planEnvironments.length === 0)}
+							onclick={() => handleConfirm()}
+						/>
 					{/if}
 				{:else}
 					{#if phase === 'finished' && canConfirm && !debugDemo && failedIds.length > 0}
-						<Button variant="outline" disabled={starting} onclick={() => handleConfirm(failedIds)}>
-							{m.environments_update_all_retry_failed()}
-						</Button>
+						<ArcaneButton
+							action="refresh"
+							customLabel={m.environments_update_all_retry_failed()}
+							disabled={starting}
+							onclick={() => handleConfirm(failedIds)}
+						/>
 					{/if}
-					<Button variant="outline" onclick={handleClose}>{m.common_close()}</Button>
+					<ArcaneButton action="base" customLabel={m.common_close()} onclick={handleClose} />
 				{/if}
 			</Dialog.Footer>
 		{/if}

@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/sync/errgroup"
+
 	"getarcane.dev/cli/v3/internal/client"
 	"getarcane.dev/cli/v3/internal/output"
 	"getarcane.dev/cli/v3/internal/prompt"
@@ -92,25 +94,36 @@ func (ref ResourceRef[D, S]) Resolve(ctx context.Context, c *client.Client, iden
 		}
 		allowPrompt = !app.IsJSON() && prompt.IsInteractive()
 	}
-	originalEnv := c.EnvID()
-	defer func() {
-		if allEnvironments && app.AllEnvironments() {
-			c.SetEnvironment(originalEnv)
-		}
-	}()
+	lookups := make([][]resourceCandidate[D], len(environments))
+	lookupErrs := make([]error, len(environments))
+	loading := output.StartLoading(ctx)
+	var group errgroup.Group
+	group.SetLimit(32)
+	for i, env := range environments {
+		group.Go(func() error {
+			scoped := c
+			if allEnvironments {
+				scoped = new(*c)
+				scoped.SetEnvironment(env.ID)
+			}
+			lookups[i], lookupErrs[i] = ref.candidates(ctx, scoped, identifier, allowPrompt, allEnvironments)
+			if !allEnvironments {
+				return lookupErrs[i]
+			}
+			return ctx.Err()
+		})
+	}
+	lookupErr := group.Wait()
+	loading.Stop()
+	if lookupErr != nil {
+		return nil, false, lookupErr
+	}
 	var candidates []resourceCandidate[D]
 	var failures []error
-	for _, env := range environments {
-		if cancelErr := ctx.Err(); cancelErr != nil {
-			return nil, false, cancelErr
-		}
-		c.SetEnvironment(env.ID)
-		matches, lookupErr := ref.candidates(ctx, c, identifier, allowPrompt, allEnvironments)
-		switch {
-		case lookupErr != nil && !allEnvironments:
-			return nil, false, lookupErr
-		case lookupErr != nil:
-			failures = append(failures, fmt.Errorf("%s (%s): %w", cmp.Or(env.Name, env.ID), env.ID, lookupErr))
+	for envIndex, env := range environments {
+		matches := lookups[envIndex]
+		if lookupErrs[envIndex] != nil {
+			failures = append(failures, fmt.Errorf("%s (%s): %w", cmp.Or(env.Name, env.ID), env.ID, lookupErrs[envIndex]))
 		}
 		for i := range matches {
 			matches[i].envID = env.ID
@@ -134,7 +147,7 @@ func (ref ResourceRef[D, S]) Resolve(ctx context.Context, c *client.Client, iden
 	if len(candidates) > 1 || len(failures) > 0 {
 		if !allowPrompt {
 			if allEnvironments {
-				return nil, false, fmt.Errorf("%s %q requires an agent selection; pass --agent <id> or run `%s`", ref.Singular, identifier, ref.ListCmd)
+				return nil, false, ref.agentSelectionError(identifier, candidates)
 			}
 			return nil, false, fmt.Errorf("multiple %s match %q; use %s or run `%s`", ref.Plural, identifier, ref.IDHint, ref.ListCmd)
 		}
@@ -158,9 +171,24 @@ func (ref ResourceRef[D, S]) Resolve(ctx context.Context, c *client.Client, iden
 		c.SetEnvironment(selected.envID)
 	}
 	if allEnvironments && !prompted {
-		_, _ = fmt.Fprintf(output.Stderr(), "Selected %s: %s\n", ref.Singular, selected.label)
+		_, _ = fmt.Fprintf(output.Stderr(), "Selected %s: %s\n", ref.Singular, output.StripControl(selected.label))
 	}
 	return selected.details, selected.complete, nil
+}
+
+func (ref ResourceRef[D, S]) agentSelectionError(identifier string, candidates []resourceCandidate[D]) error {
+	if len(candidates) == 1 {
+		return fmt.Errorf("%s %q requires an agent selection because some agents could not be checked; pass --agent <id>", ref.Singular, identifier)
+	}
+	oneAgent := !slices.ContainsFunc(candidates, func(item resourceCandidate[D]) bool { return item.envID != candidates[0].envID })
+	matches := make([]string, min(len(candidates), MaxPromptOptions))
+	for i := range matches {
+		matches[i] = "\n" + candidates[i].label
+	}
+	if oneAgent {
+		return fmt.Errorf("%d %s match %q; use %s of one of them:%s", len(candidates), ref.Plural, identifier, ref.IDHint, strings.Join(matches, ""))
+	}
+	return fmt.Errorf("%s %q requires an agent selection; pass --agent <id> with one of the %d matches:%s", ref.Singular, identifier, len(candidates), strings.Join(matches, ""))
 }
 
 func (ref ResourceRef[D, S]) candidates(ctx context.Context, c *client.Client, identifier string, allowPrompt, collect bool) ([]resourceCandidate[D], error) {
@@ -246,7 +274,7 @@ func (ref ResourceRef[D, S]) fetchByIdentifier(ctx context.Context, c *client.Cl
 	}
 
 	if resp.StatusCode != http.StatusNotFound {
-		return nil, false, fmt.Errorf("failed to resolve %s %q (status %d): %s", ref.Singular, identifier, resp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, false, fmt.Errorf("failed to resolve %s %q: %w", ref.Singular, identifier, &client.StatusError{StatusCode: resp.StatusCode, Body: string(body)})
 	}
 
 	return nil, false, nil
@@ -296,7 +324,7 @@ func (ref ResourceRef[D, S]) listItems(ctx context.Context, c *client.Client, pa
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("failed to search %s (status %d): %s", ref.Plural, resp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, fmt.Errorf("failed to search %s: %w", ref.Plural, &client.StatusError{StatusCode: resp.StatusCode, Body: string(body)})
 	}
 
 	var result struct {

@@ -1,22 +1,21 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import ArcaneTable from '#lib/components/arcane-table/arcane-table.svelte';
 	import { environmentColumns } from '#lib/components/arcane-table/environment-column.js';
 	import type { ColumnSpec, MobileFieldVisibility } from '#lib/components/arcane-table/index.js';
 	import { UniversalMobileCard } from '#lib/components/arcane-table/index.js';
+	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
 	import { EmptyState } from '#lib/components/states/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import {
 		ArrowDownIcon,
 		ClockIcon,
-		EllipsisIcon,
 		HammerIcon,
 		InfoIcon,
 		RedeployIcon,
@@ -28,12 +27,11 @@
 	import { imageBuildListQuery } from '#lib/query/images.js';
 	import { imageBuildRecordQuery } from '#lib/query/images.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
-	import { environmentStore } from '#lib/stores/environment.store.svelte.js';
-	import type { Paginated } from '#lib/types/base.js';
-	import type { ImageBuildRecord, ImageBuildStatus } from '#lib/types/image.js';
-	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
+	import type { ImageBuildRecord } from '#lib/types/api.js';
+	import type { Paginated, SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import { hasPermission, isInAppPath } from '#lib/utils/auth.js';
 	import { type EnvironmentRow, readableEnvironments } from '#lib/utils/environments.js';
+	import { ResourceListPageState } from '#lib/utils/resource-list-page.svelte.js';
 
 	import {
 		buildHistoryStatusLabel,
@@ -55,24 +53,23 @@
 	const queryClient = useQueryClient();
 	const EMPTY_BUILD_HISTORY: Paginated<BuildRow> = {
 		data: [],
-		pagination: { totalPages: 1, totalItems: 0, currentPage: 1, itemsPerPage: 20 }
+		pagination: { totalPages: 1, totalItems: 0, currentPage: 1, itemsPerPage: 20, hasNextPage: false }
 	};
 
-	let requestOptions = $state<SearchPaginationSortRequest>({
+	const pageState = new ResourceListPageState<SearchPaginationSortRequest>({
 		pagination: { page: 1, limit: 20 },
 		sort: { column: 'createdAt', direction: 'desc' }
 	});
-	let selectedIds = $state<string[]>([]);
-	let mobileFieldVisibility = $state<Record<string, boolean>>({});
-	let selectedOptimistic = $state<BuildRow | null>(null);
+	let mobileFieldVisibility = $state.raw<Record<string, boolean>>({});
+	let selectedOptimistic = $state.raw<BuildRow | null>(null);
 	const currentUrl = $derived(new URL((page.shallow?.url ?? page.url).href));
 	const selectedId = $derived(currentUrl.searchParams.get('build'));
 	const selectedEnvironmentId = $derived(currentUrl.searchParams.get('env'));
 
 	const historyQuery = createQuery(() => {
-		const scope = environmentStore.shownKey;
+		const scope = pageState.scope;
 		return {
-			...imageBuildListQuery(scope, readableEnvironments('images:list'), requestOptions),
+			...imageBuildListQuery(scope, readableEnvironments('images:list'), pageState.requestOptions),
 			placeholderData: (previous, query) => (query?.queryKey[1] === scope ? previous : undefined)
 		};
 	});
@@ -89,7 +86,9 @@
 	});
 
 	const optimisticMatch = $derived(
-		selectedOptimistic && selectedOptimistic.id === selectedId && selectedOptimistic.environmentId === selectedEnvironmentId
+		selectedOptimistic &&
+			selectedOptimistic.id === selectedId &&
+			selectedOptimistic.environmentId === selectedEnvironmentId
 			? selectedOptimistic
 			: null
 	);
@@ -98,7 +97,8 @@
 		detailQuery.data ??
 			optimisticMatch ??
 			(selectedId && selectedEnvironmentId
-				? (historyItems.data.find((row) => row.id === selectedId && row.environmentId === selectedEnvironmentId) ?? null)
+				? (historyItems.data.find((row) => row.id === selectedId && row.environmentId === selectedEnvironmentId) ??
+					null)
 				: null)
 	);
 
@@ -125,7 +125,7 @@
 			if (event.type !== 'updated' && event.type !== 'observerResultsUpdated') return;
 			if (
 				event.query ===
-				cache.find({ queryKey: queryKeys.images.buildsList(environmentStore.shownKey, requestOptions), exact: true })
+				cache.find({ queryKey: queryKeys.images.buildsList(pageState.scope, pageState.requestOptions), exact: true })
 			) {
 				reportError(event.query.state.error, false);
 			} else if (
@@ -220,8 +220,8 @@
 </script>
 
 {#snippet BuildHistoryStatusCell({ value }: { value: unknown })}
-	<Badge variant={getBuildStatusBadgeVariant(value as ImageBuildStatus)} size="sm" minWidth="20">
-		{buildHistoryStatusLabel(value as ImageBuildStatus)}
+	<Badge variant={getBuildStatusBadgeVariant(value as ImageBuildRecord['status'])} size="sm" minWidth="20">
+		{buildHistoryStatusLabel(value as ImageBuildRecord['status'])}
 	</Badge>
 {/snippet}
 
@@ -245,23 +245,18 @@
 {/snippet}
 
 {#snippet BuildHistoryRowActions({ item }: { item: BuildRow })}
-	<DropdownMenu.Root>
-		<DropdownMenu.Trigger data-row-select-ignore>
-			<ArcaneButton action="inspect" tone="ghost" size="icon" showLabel={false} icon={EllipsisIcon} />
-		</DropdownMenu.Trigger>
-		<DropdownMenu.Content align="end">
-			<DropdownMenu.Item onclick={() => openDetails(item)}>
-				<InfoIcon class="size-4" />
-				{m.common_view_details()}
+	<RowActionsMenu name={getBuildTitle(item)}>
+		<DropdownMenu.Item onclick={() => openDetails(item)}>
+			<InfoIcon class="size-4" />
+			{m.common_view_details()}
+		</DropdownMenu.Item>
+		{#if hasPermission('images:build', item.environmentId)}
+			<DropdownMenu.Item onclick={() => onApplyBuild(item, item.environmentId)}>
+				<RedeployIcon class="size-4" />
+				{m.build_rebuild()}
 			</DropdownMenu.Item>
-			{#if hasPermission('images:build', item.environmentId)}
-				<DropdownMenu.Item onclick={() => onApplyBuild(item, item.environmentId)}>
-					<RedeployIcon class="size-4" />
-					{m.build_rebuild()}
-				</DropdownMenu.Item>
-			{/if}
-		</DropdownMenu.Content>
-	</DropdownMenu.Root>
+		{/if}
+	</RowActionsMenu>
 {/snippet}
 
 {#snippet BuildHistoryMobileCard({
@@ -324,8 +319,8 @@
 		<ArcaneTable
 			persistKey="arcane-build-history-table"
 			items={historyItems}
-			bind:requestOptions
-			bind:selectedIds
+			bind:requestOptions={pageState.requestOptions}
+			bind:selectedIds={pageState.selectedIds}
 			bind:mobileFieldVisibility
 			onRetry={() => historyQuery.refetch()}
 			selectionDisabled={true}

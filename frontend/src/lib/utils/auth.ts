@@ -5,9 +5,8 @@ import { m } from '#lib/paraglide/messages.js';
 import { APIError } from '#lib/services/api-service.js';
 import { environmentStore } from '#lib/stores/environment.store.svelte.js';
 import userStore from '#lib/stores/user-store.svelte.js';
-import { GLOBAL_SCOPE, SUDO_PERMISSION } from '#lib/types/role.js';
-import type { PermissionsManifest } from '#lib/types/role.js';
-import type { ResourcePermissionGrant, User } from '#lib/types/user.js';
+import type { PermissionsManifest, ResourceGrant, User } from '#lib/types/api.js';
+import { GLOBAL_SCOPE, SUDO_PERMISSION } from '#lib/types/ui/role.js';
 import {
 	canReachAccessSurface,
 	getFallbackAccessSurfaces,
@@ -15,7 +14,10 @@ import {
 	pathMatchesAccessSurface
 } from '#lib/utils/access-policy.js';
 
-export function normalizeAuthenticationError(error: unknown, fallback: string): { kind: 'proxy' | 'other'; message: string } {
+export function normalizeAuthenticationError(
+	error: unknown,
+	fallback: string
+): { kind: 'proxy' | 'other'; message: string } {
 	if (error instanceof APIError) {
 		const responseData: unknown = error.response?.data;
 		const responseText = typeof responseData === 'string' ? responseData : '';
@@ -45,6 +47,18 @@ export function normalizeAuthenticationError(error: unknown, fallback: string): 
 
 export function hasPermission(perm: string, envId: string): boolean {
 	return userStore.hasPermission(perm, envId);
+}
+
+export function scopedStreamNeedsAgentUpgrade(envId: string, perm: string): boolean {
+	const capabilities = environmentStore.available.find((env) => env.id === envId)?.agentCapabilities;
+	const byEnv = userStore.current?.permissionsByEnv;
+	const environmentWide = [...(byEnv?.[GLOBAL_SCOPE] ?? []), ...(byEnv?.[envId] ?? [])];
+	return (
+		!!capabilities &&
+		!capabilities.includes('scoped-websockets-v1') &&
+		!environmentWide.includes(SUDO_PERMISSION) &&
+		!environmentWide.includes(perm)
+	);
 }
 
 export function hasAnyPermission(perms: string[], envId: string): boolean {
@@ -88,7 +102,7 @@ export function userHasPermission(
 	user: User | null | undefined,
 	permission: string,
 	envId?: string,
-	resource?: Pick<ResourcePermissionGrant, 'type' | 'id'>
+	resource?: Pick<ResourceGrant, 'type' | 'id'>
 ): boolean {
 	if (!user?.permissionsByEnv) return false;
 	const global = user.permissionsByEnv[GLOBAL_SCOPE] ?? [];
@@ -98,7 +112,8 @@ export function userHasPermission(
 	if (!permission.endsWith(':create') && !permission.endsWith(':prune') && user.resourcePermissionsByEnv?.[envId]) {
 		return user.resourcePermissionsByEnv[envId].some(
 			(grant) =>
-				(!resource || (grant.type === resource.type && grant.id === resource.id)) && grant.permissions.includes(permission)
+				(!resource || (grant.type === resource.type && grant.id === resource.id)) &&
+				grant.permissions.includes(permission)
 		);
 	}
 	return false;
@@ -137,7 +152,11 @@ export function canReachAccessSurfaceUrl(
 	user: User | null | undefined
 ): boolean {
 	if (!user) return false;
-	return canReachShownAccessSurface(accessManifest, accessManifest?.accessSurfaces?.find((entry) => entry.url === url)?.id, user);
+	return canReachShownAccessSurface(
+		accessManifest,
+		accessManifest?.accessSurfaces?.find((entry) => entry.url === url)?.id,
+		user
+	);
 }
 
 export function isInAppPath(value: string | null | undefined): value is ResolvedPathname {

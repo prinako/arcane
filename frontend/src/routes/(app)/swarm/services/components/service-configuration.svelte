@@ -1,7 +1,8 @@
 <script lang="ts">
+	import * as Card from '@getarcaneapp/ui/card';
+
 	import EnvVarsList from '#lib/components/env-vars-list.svelte';
 	import { KeyValueCard, KeyValueGrid } from '#lib/components/resource-detail/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { SettingsIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -47,7 +48,9 @@
 			<Card.Content>
 				<KeyValueGrid>
 					{#if command.length > 0}
-						<KeyValueCard label={m.common_command()} class="lg:col-span-2 2xl:col-span-3">{command.join(' ')}</KeyValueCard>
+						<KeyValueCard label={m.common_command()} class="lg:col-span-2 2xl:col-span-3">
+							{command.join(' ')}
+						</KeyValueCard>
 					{/if}
 
 					{#if args.length > 0}

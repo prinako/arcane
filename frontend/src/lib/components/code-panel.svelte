@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as Card from '@getarcaneapp/ui/card';
+	import { IsMobile } from '@getarcaneapp/ui/hooks/is-mobile';
 	import { onMount, untrack, type Snippet } from 'svelte';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import type {
 		CodeLanguage,
 		CodeValidationMode,
@@ -13,8 +15,6 @@
 	import ComposeFileEditorPanel from '#lib/components/compose-file-editor-panel.svelte';
 	import MarkdownContent from '#lib/components/markdown-content.svelte';
 	import RetryBoundary from '#lib/components/retry-boundary.svelte';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { CodeIcon, EyeOnIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -79,7 +79,7 @@
 	const effectiveAutoHeight = $derived(autoHeight || isMobile.current);
 	const editUrl = $derived(readOnly && !(enableDiff && diffOpen) && gitEditUrl ? gitEditUrl : null);
 
-	let markdownChoice = $state<{ file: string; view: string } | null>(null);
+	let markdownChoice = $state.raw<{ file: string; view: string } | null>(null);
 	const isMarkdown = $derived(language === 'markdown');
 	const openedEmpty = $derived.by(() => {
 		void title;
@@ -142,7 +142,9 @@
 			action="base"
 			tone={showMarkdownPreview ? 'outline-primary' : 'ghost'}
 			size="icon"
-			class={variant === 'plain' ? 'size-6 pointer-coarse:min-h-touch-target pointer-coarse:min-w-touch-target' : undefined}
+			class={
+				variant === 'plain' ? 'size-6 pointer-coarse:min-h-touch-target pointer-coarse:min-w-touch-target' : undefined
+			}
 			showLabel={false}
 			icon={EyeOnIcon}
 			customLabel={m.preview()}
@@ -153,8 +155,8 @@
 {/snippet}
 
 {#snippet markdownPreview()}
-	<div class="{effectiveAutoHeight ? '' : 'relative flex-1'} min-h-0 w-full min-w-0">
-		<div class="{effectiveAutoHeight ? '' : 'absolute inset-0 overflow-y-auto'} px-4 py-3">
+	<div class={['min-h-0 w-full min-w-0', !effectiveAutoHeight && 'relative flex-1']}>
+		<div class={['px-4 py-3', !effectiveAutoHeight && 'absolute inset-0 overflow-y-auto']}>
 			{#if editUrl}
 				<a
 					href={editUrl}
@@ -224,7 +226,10 @@
 {/snippet}
 
 {#if variant === 'plain'}
-	<div class="relative z-(--arcane-z-content) flex min-h-0 {effectiveAutoHeight ? '' : 'flex-1'} flex-col" data-open={open}>
+	<div
+		class={['relative z-(--arcane-z-content) flex min-h-0 flex-col', !effectiveAutoHeight && 'flex-1']}
+		data-open={open}
+	>
 		{#if isMarkdown && !statusHost}
 			<div class="flex shrink-0 justify-end px-2 pb-1">
 				{@render markdownViewToggle()}
@@ -233,8 +238,8 @@
 		{@render panelBody()}
 	</div>
 {:else}
-	<Card.Root class="flex {effectiveAutoHeight ? '' : 'flex-1'} min-h-0 flex-col overflow-hidden" data-open={open}>
-		<Card.Header icon={CodeIcon} class="flex-shrink-0">
+	<Card.Root class={['flex min-h-0 flex-col overflow-hidden', !effectiveAutoHeight && 'flex-1']} data-open={open}>
+		<Card.Header icon={CodeIcon} class="flex-shrink-0 flex-wrap">
 			<Card.Title>
 				<h2>{title}</h2>
 			</Card.Title>
@@ -252,7 +257,12 @@
 				</div>
 			</Card.Action>
 		</Card.Header>
-		<div class="relative z-(--arcane-z-content) flex min-h-0 {effectiveAutoHeight ? '' : 'flex-1'} flex-col overflow-visible">
+		<div
+			class={[
+				'relative z-(--arcane-z-content) flex min-h-0 flex-col overflow-visible',
+				!effectiveAutoHeight && 'flex-1'
+			]}
+		>
 			{@render panelBody()}
 		</div>
 	</Card.Root>

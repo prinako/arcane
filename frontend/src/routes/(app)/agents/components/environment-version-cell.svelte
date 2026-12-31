@@ -4,7 +4,7 @@
 	import { UpdateIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { upgradeVersionInfoQuery } from '#lib/query/system.js';
-	import type { Environment } from '#lib/types/environment.js';
+	import type { Environment } from '#lib/types/api.js';
 
 	let { environment, isOnline }: { environment: Environment; isOnline: boolean } = $props();
 
@@ -27,9 +27,11 @@
 		{#if info?.updateAvailable}
 			<span
 				class="inline-flex items-center text-warning"
-				title={info.newestVersion
-					? m.sidebar_update_available_tooltip({ version: info.newestVersion })
-					: m.sidebar_update_available()}
+				title={
+					info.newestVersion
+						? m.sidebar_update_available_tooltip({ version: info.newestVersion })
+						: m.sidebar_update_available()
+				}
 			>
 				<UpdateIcon class="size-3.5" />
 			</span>

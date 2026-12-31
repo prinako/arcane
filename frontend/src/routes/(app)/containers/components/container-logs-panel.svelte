@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	import LogsPanel from '#lib/components/logs/logs-panel.svelte';
@@ -8,7 +9,7 @@
 	import { CpuIcon, MemoryStickIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { containerService } from '#lib/services/container-service.js';
-	import type { ContainerStats, ContainerStatsHistorySample } from '#lib/types/container.js';
+	import type { StatsHistorySample, StatsStreamPayload } from '#lib/types/api.js';
 	import { calculateCPUPercent, calculateMemoryUsage } from '#lib/utils/docker.js';
 	import { bytes } from '#lib/utils/formatting.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
@@ -30,7 +31,7 @@
 	}: {
 		containerId: string | undefined;
 		environmentId: string;
-		stats?: ContainerStats | null;
+		stats?: StatsStreamPayload | null;
 		hasInitialStatsLoaded?: boolean;
 		isRunning?: boolean;
 		cpuLimit?: number;
@@ -39,10 +40,8 @@
 		onStop?: () => void;
 	} = $props();
 
-	let isStreaming = $state(false);
 	let panel = $state<ReturnType<typeof LogsPanel>>();
 	const preferences = new UseLogPreferences();
-	let hasAutoStarted = $state(false);
 	const cpuHistory = $derived((stats?.statsHistory ?? []).map(toCPUHistoryPoint));
 	const memoryHistory = $derived((stats?.statsHistory ?? []).map(toMemoryHistoryPoint));
 
@@ -84,7 +83,7 @@
 		return `${value.toFixed(digits)}%`;
 	}
 
-	function toCPUHistoryPoint(sample: ContainerStatsHistorySample): StatHistoryPoint {
+	function toCPUHistoryPoint(sample: StatsHistorySample): StatHistoryPoint {
 		const percent = percentFromTenths(sample.cpuTenths);
 		return {
 			percent,
@@ -92,7 +91,7 @@
 		};
 	}
 
-	function toMemoryHistoryPoint(sample: ContainerStatsHistorySample): StatHistoryPoint {
+	function toMemoryHistoryPoint(sample: StatsHistorySample): StatHistoryPoint {
 		const percent = percentFromTenths(sample.memoryTenths);
 		const usage = bytes.format(sample.memoryUsageBytes || 0);
 		const limit = memoryLimitBytes ? bytes.format(memoryLimitBytes) : '';
@@ -111,11 +110,8 @@
 		}
 	}
 
-	$effect(() => {
-		if (preferences.autoStartLogs && !hasAutoStarted && !isStreaming && containerId && panel) {
-			hasAutoStarted = true;
-			panel.start();
-		}
+	onMount(() => {
+		if (preferences.autoStartLogs && containerId) panel?.start();
 	});
 </script>
 
@@ -147,7 +143,6 @@
 	<LogsPanel
 		bind:this={panel}
 		bind:autoScroll
-		bind:isStreaming
 		class="min-h-0 flex-1"
 		viewerClass="min-h-0 flex-1"
 		{preferences}

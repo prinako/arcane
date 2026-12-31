@@ -1,15 +1,23 @@
+import { browser } from '$app/env';
 import { goto, refreshAll } from '$app/navigation';
 import type { QueryClient } from '@tanstack/svelte-query';
 
+import { queryKeys } from '#lib/query/query-keys.js';
 import { activityStore } from '#lib/stores/activity.store.svelte.js';
 import { environmentStatusStore } from '#lib/stores/environment-status.store.svelte.js';
+import { environmentStore } from '#lib/stores/environment.store.svelte.js';
 import { featureStore } from '#lib/stores/features.store.svelte.js';
 import userStore from '#lib/stores/user-store.svelte.js';
 import { versionStore } from '#lib/stores/version.store.svelte.js';
-import type { MFAChallenge, AuthenticationResponse, SessionBootstrap } from '#lib/types/auth.js';
-import type { AuthLogin, AutoLoginConfig } from '#lib/types/auth.js';
-import type { OidcStatusInfo } from '#lib/types/auth.js';
-import type { User } from '#lib/types/user.js';
+import type {
+	AuthLogin,
+	AuthenticationResponse,
+	AutoLoginConfig,
+	MFAChallenge,
+	OidcStatusInfo,
+	SessionBootstrap,
+	User
+} from '#lib/types/api.js';
 import { parseInstant } from '#lib/utils/formatting.js';
 import { getEffectiveLandingPage } from '#lib/utils/navigation.js';
 import { tryCatch } from '#lib/utils/try-catch.js';
@@ -41,7 +49,7 @@ class AuthService extends BaseAPIService {
 	constructor() {
 		super();
 		BaseAPIService.setTokenRefreshHandler(() => this.refreshAccessToken());
-		if (typeof window === 'undefined') return;
+		if (!browser) return;
 		try {
 			sessionStorage.removeItem(LEGACY_REFRESH_TOKEN_KEY);
 			sessionStorage.removeItem(TOKEN_EXPIRY_KEY);
@@ -64,7 +72,6 @@ class AuthService extends BaseAPIService {
 	}
 
 	private storeTokenData(expiresAt: string): void {
-		if (typeof window === 'undefined') return;
 		try {
 			localStorage.setItem(TOKEN_EXPIRY_KEY, expiresAt);
 			this.scheduleTokenRefresh(expiresAt);
@@ -74,7 +81,6 @@ class AuthService extends BaseAPIService {
 	}
 
 	private getStoredExpiry(): string | null {
-		if (typeof window === 'undefined') return null;
 		try {
 			return localStorage.getItem(TOKEN_EXPIRY_KEY);
 		} catch {
@@ -90,7 +96,6 @@ class AuthService extends BaseAPIService {
 	}
 
 	private clearTokenData(): void {
-		if (typeof window === 'undefined') return;
 		try {
 			localStorage.removeItem(TOKEN_EXPIRY_KEY);
 			this.clearRefreshTimer();
@@ -100,8 +105,6 @@ class AuthService extends BaseAPIService {
 	}
 
 	private scheduleTokenRefresh(expiresAt: string): void {
-		if (typeof window === 'undefined') return;
-
 		this.clearRefreshTimer();
 
 		const expiryTime = parseInstant(expiresAt);
@@ -172,10 +175,12 @@ class AuthService extends BaseAPIService {
 		const session = currentSessionSignal();
 		const expiryBefore = this.getStoredExpiry();
 
-		const coordinated = typeof navigator !== 'undefined' && 'locks' in navigator;
+		const coordinated = 'locks' in navigator;
 		let refreshRequest: Promise<string | null>;
 		if (coordinated) {
-			refreshRequest = navigator.locks.request(REFRESH_LOCK_NAME, () => this.requestTokenRefresh(expiryBefore, session));
+			refreshRequest = navigator.locks.request(REFRESH_LOCK_NAME, () =>
+				this.requestTokenRefresh(expiryBefore, session)
+			);
 		} else {
 			refreshRequest = this.requestTokenRefresh(expiryBefore, session);
 		}
@@ -199,7 +204,10 @@ class AuthService extends BaseAPIService {
 
 		const error = refreshResult.error;
 		const rejected = error instanceof APIError && error.status === 401;
-		if (rejected && (coordinated ? this.refreshedElsewhere(expiryBefore) : await this.refreshedElsewhereSoon(expiryBefore))) {
+		if (
+			rejected &&
+			(coordinated ? this.refreshedElsewhere(expiryBefore) : await this.refreshedElsewhereSoon(expiryBefore))
+		) {
 			subscribers.forEach((callback) => callback(null));
 			return null;
 		}
@@ -243,21 +251,6 @@ class AuthService extends BaseAPIService {
 		return data.user;
 	}
 
-	async getCurrentUser(): Promise<User | null> {
-		const response = await tryCatch(this.api.get<{ user?: User; data?: User }>('/auth/me'));
-		if (response.error !== null) {
-			userStore.clearUser();
-			return null;
-		}
-		const user = (response.data.data.user || response.data.data.data) as User;
-		const stored = await tryCatch(userStore.setUser(user));
-		if (stored.error !== null) {
-			userStore.clearUser();
-			return null;
-		}
-		return user;
-	}
-
 	async getAuthUrl(redirectUri: string): Promise<string> {
 		const response = (await this.handleResponse(this.api.post('/oidc/url', { redirectUri }))) as {
 			authUrl: string;
@@ -287,18 +280,22 @@ class AuthService extends BaseAPIService {
 	}
 
 	resetAuthenticatedState(queryClient: QueryClient, options?: { restartMountedStores?: boolean }): void {
-		queryClient.clear();
+		// The session query may be the one running this, so it stays.
+		queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey[1] !== queryKeys.auth.sessionBootstrap()[1] });
+		queryClient.getMutationCache().clear();
 		featureStore.clear();
 		const restartActivityStore = activityStore.stop({ resetState: true });
 		const restartEnvironmentStatusStore = environmentStatusStore.stop();
 		const restartVersionStore = versionStore.stop();
 		userStore.clearUser();
 
-		if (options?.restartMountedStores) {
-			if (restartActivityStore) activityStore.start();
-			if (restartEnvironmentStatusStore) environmentStatusStore.start();
-			if (restartVersionStore) versionStore.start();
+		if (!options?.restartMountedStores) {
+			environmentStore.clear();
+			return;
 		}
+		if (restartActivityStore) activityStore.start();
+		if (restartEnvironmentStatusStore) environmentStatusStore.start();
+		if (restartVersionStore) versionStore.start();
 	}
 
 	/** Ends the local session, then revokes the server session. Resolves false when revocation is unconfirmed. */
@@ -312,12 +309,15 @@ class AuthService extends BaseAPIService {
 		this.refreshSubscribers = [];
 		this.isRefreshing = false;
 		this.refreshGeneration++;
+		queryClient.clear();
 		this.resetAuthenticatedState(queryClient);
 
-		const request: Promise<boolean> = tryCatch(this.api.post('/auth/logout', undefined, { timeout: 10_000 })).then((result) => {
-			if (this.logoutRequest === request) this.logoutRequest = null;
-			return result.error === null;
-		});
+		const request: Promise<boolean> = tryCatch(this.api.post('/auth/logout', undefined, { timeout: 10_000 })).then(
+			(result) => {
+				if (this.logoutRequest === request) this.logoutRequest = null;
+				return result.error === null;
+			}
+		);
 		this.logoutRequest = request;
 		return request;
 	}

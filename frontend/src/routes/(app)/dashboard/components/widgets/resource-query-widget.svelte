@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { Badge, type BadgeVariant } from '@getarcaneapp/ui/badge';
+	import * as Card from '@getarcaneapp/ui/card';
+	import { Skeleton } from '@getarcaneapp/ui/skeleton';
 	import { createQuery, keepPreviousData, skipToken, useQueryClient } from '@tanstack/svelte-query';
 
 	import EnvironmentCell from '#lib/components/arcane-table/cells/environment-cell.svelte';
 	import * as StatStrip from '#lib/components/stat-strip/index.js';
-	import { Badge, type BadgeVariant } from '#lib/components/ui/badge/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { containerListQuery } from '#lib/query/containers.js';
 	import { imageListQuery } from '#lib/query/images.js';
@@ -14,15 +14,19 @@
 	import { projectListQuery } from '#lib/query/projects.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { volumeListQuery } from '#lib/query/volumes.js';
-	import { environmentStore, type EnvironmentRef } from '#lib/stores/environment.store.svelte.js';
-	import type { PaginationResponse } from '#lib/types/base.js';
+	import { environmentStore } from '#lib/stores/environment.store.svelte.js';
+	import type {
+		DashboardWidgetConfig,
+		EnvironmentFailure,
+		EnvironmentRef,
+		PaginationResponse
+	} from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
-	import type { DashboardResourceKind } from '#lib/types/user.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import type { DashboardWidget } from '#lib/utils/dashboard-layout.js';
 	import { getStatusVariant } from '#lib/utils/docker.js';
-	import type { EnvironmentFailure, EnvironmentRow } from '#lib/utils/environments.js';
+	import type { EnvironmentRow } from '#lib/utils/environments.js';
 	import { capitalizeFirstLetter } from '#lib/utils/formatting.js';
 
 	import {
@@ -35,9 +39,23 @@
 	import FailedEnvironmentsNote from '../failed-environments-note.svelte';
 	import { DEFAULT_RESOURCE_LIMIT, RESOURCE_KINDS } from './resource-kinds';
 
-	type ResourceRow = { key: string; name: string; status: string; variant: BadgeVariant; href: string; environmentId: string };
+	type ResourceLink = {
+		[K in NonNullable<DashboardWidgetConfig['resourceKind']>]: [`${K}/${string}?env=${string}`];
+	}[NonNullable<DashboardWidgetConfig['resourceKind']>];
+	type ResourceRow = {
+		key: string;
+		name: string;
+		status: string;
+		variant: BadgeVariant;
+		link: ResourceLink;
+		environmentId: string;
+	};
 	type ResourceResult = { total: number; rows: ResourceRow[]; failedEnvironments: EnvironmentFailure[] };
-	type ResourcePage<T> = { data: EnvironmentRow<T>[]; pagination: PaginationResponse; failedEnvironments?: EnvironmentFailure[] };
+	type ResourcePage<T> = {
+		data: EnvironmentRow<T>[];
+		pagination: PaginationResponse;
+		failedEnvironments?: EnvironmentFailure[];
+	};
 
 	let { widget }: { widget: DashboardWidget } = $props();
 
@@ -65,7 +83,7 @@
 
 	function toResult<T extends { id: string }>(
 		page: ResourcePage<T>,
-		describe: (item: EnvironmentRow<T>) => Pick<ResourceRow, 'name' | 'status' | 'variant' | 'href'>
+		describe: (item: EnvironmentRow<T>) => Pick<ResourceRow, 'name' | 'status' | 'variant' | 'link'>
 	): ResourceResult {
 		return {
 			total: page.pagination.totalItems,
@@ -83,7 +101,7 @@
 	}
 
 	async function loadResources(
-		resourceKind: DashboardResourceKind,
+		resourceKind: NonNullable<DashboardWidgetConfig['resourceKind']>,
 		scope: string,
 		targets: EnvironmentRef[],
 		options: SearchPaginationSortRequest
@@ -94,40 +112,32 @@
 					name: getContainerDisplayName(container),
 					status: getContainerStatusLabel(container.state),
 					variant: getStateBadgeVariant(container.state),
-					href: resolve(`/(app)/containers/[containerId]?env=${encodeURIComponent(container.environmentId)}`, {
-						containerId: container.id
-					})
+					link: [`containers/${container.id}?env=${encodeURIComponent(container.environmentId)}`]
 				}));
 			case 'projects':
 				return toResult(await queryClient.fetchQuery(projectListQuery(scope, targets, options)), (project) => ({
 					name: project.name,
 					status: capitalizeFirstLetter(project.status),
 					variant: getStatusVariant(project.status),
-					href: resolve(`/(app)/projects/[projectId]?env=${encodeURIComponent(project.environmentId)}`, {
-						projectId: project.id
-					})
+					link: [`projects/${project.id}?env=${encodeURIComponent(project.environmentId)}`]
 				}));
 			case 'images':
 				return toResult(await queryClient.fetchQuery(imageListQuery(scope, targets, options)), (image) => ({
 					...inUseBadge(image.inUse),
 					name: `${image.repo}:${image.tag}`,
-					href: resolve(`/(app)/images/[imageId]?env=${encodeURIComponent(image.environmentId)}`, { imageId: image.id })
+					link: [`images/${image.id}?env=${encodeURIComponent(image.environmentId)}`]
 				}));
 			case 'volumes':
 				return toResult(await queryClient.fetchQuery(volumeListQuery(scope, targets, options)), (volume) => ({
 					...inUseBadge(volume.inUse),
 					name: volume.name,
-					href: resolve(`/(app)/volumes/[volumeName]?env=${encodeURIComponent(volume.environmentId)}`, {
-						volumeName: volume.id
-					})
+					link: [`volumes/${volume.id}?env=${encodeURIComponent(volume.environmentId)}`]
 				}));
 			case 'networks':
 				return toResult(await queryClient.fetchQuery(networkListQuery(scope, targets, options)), (network) => ({
 					...inUseBadge(network.inUse),
 					name: network.name,
-					href: resolve(`/(app)/networks/[networkId]?env=${encodeURIComponent(network.environmentId)}`, {
-						networkId: network.id
-					})
+					link: [`networks/${network.id}?env=${encodeURIComponent(network.environmentId)}`]
 				}));
 		}
 	}
@@ -138,7 +148,9 @@
 		return {
 			queryKey: queryKeys.dashboard.resourceQuery(resourceKind, scope, request),
 			queryFn:
-				resourceKind && environments.length > 0 ? () => loadResources(resourceKind, scope, environments, request) : skipToken,
+				resourceKind && environments.length > 0
+					? () => loadResources(resourceKind, scope, environments, request)
+					: skipToken,
 			placeholderData: keepPreviousData
 		};
 	});
@@ -171,8 +183,10 @@
 			<ul>
 				{#each resourcesQuery.data?.rows ?? [] as row (row.key)}
 					<li>
-						<!-- oxvelte-disable-next-line svelte/no-navigation-without-resolve -- Each resource resolves its row URL. -->
-						<a href={row.href} class="-mx-2 grid grid-cols-content-action items-center gap-3 rounded-md hover-glow px-2 py-2.5">
+						<a
+							href={resolve(...row.link)}
+							class="-mx-2 grid grid-cols-content-action items-center gap-3 rounded-md hover-glow px-2 py-2.5"
+						>
 							<span class="min-w-0 space-y-1">
 								<span class="block truncate text-sm font-medium">{row.name}</span>
 								{#if environments.length > 1}

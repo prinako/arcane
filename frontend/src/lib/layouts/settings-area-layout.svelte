@@ -1,20 +1,19 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { ResolvedPathname } from '$app/types';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { IsMobile } from '@getarcaneapp/ui/hooks/is-mobile';
+	import { cn } from '@getarcaneapp/ui/utils';
 	import type { Snippet } from 'svelte';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import MobileFloatingFormActions from '#lib/components/form/mobile-floating-form-actions.svelte';
 	import { getNavigationTitleForPath } from '#lib/config/navigation-config.js';
-	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { setSettingsFormContext } from '#lib/hooks/settings-form-context.js';
 	import { useUnsavedChangesGuard } from '#lib/hooks/use-unsaved-changes-guard.svelte.js';
 	import { ArrowRightIcon, ArrowLeftIcon, type IconType } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import settingsStore from '#lib/stores/config-store.svelte.js';
 	import type { SettingsFormContext, SettingsFormState } from '#lib/types/ui/settingsform.js';
-	import { cn } from '#lib/utils.js';
 
 	interface Props {
 		rootUrl: ResolvedPathname;
@@ -49,11 +48,6 @@
 	setSettingsFormContext(formContext);
 	useUnsavedChangesGuard(() => Boolean(formState?.hasChanges));
 
-	function goBackToRoot() {
-		// oxvelte-disable-next-line svelte/no-navigation-without-resolve -- rootUrl is a ResolvedPathname.
-		goto(rootUrl);
-	}
-
 	async function handleSave() {
 		if (formState?.saveFunction) {
 			await formState.saveFunction();
@@ -76,7 +70,7 @@
 							<ArcaneButton
 								action="base"
 								tone="ghost"
-								onclick={goBackToRoot}
+								href={rootUrl}
 								class="shrink-0 gap-2 text-muted-foreground hover:text-foreground"
 								icon={ArrowLeftIcon}
 								customLabel={m.common_back()}
@@ -87,7 +81,7 @@
 								<ArcaneButton
 									action="base"
 									tone="ghost"
-									onclick={goBackToRoot}
+									href={rootUrl}
 									class="shrink-0 gap-2 text-muted-foreground hover:text-foreground"
 									icon={rootIcon}
 									customLabel={rootTitle}

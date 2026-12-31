@@ -1,14 +1,14 @@
 <script lang="ts" generics="TData extends Record<string, any> & { id: string }">
+	import * as Card from '@getarcaneapp/ui/card';
+	import { Skeleton } from '@getarcaneapp/ui/skeleton';
+	import { cn } from '@getarcaneapp/ui/utils';
 	import { untrack, type Snippet, type Component } from 'svelte';
 
-	import * as Card from '#lib/components/ui/card/index.js';
-	import Skeleton from '#lib/components/ui/skeleton/skeleton.svelte';
 	import { createEntryVirtualizer } from '#lib/components/ui/virtualizer.svelte.js';
 	import VirtualRows from '#lib/components/virtual-rows.svelte';
 	import { ArrowDownIcon, ArrowRightIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { TableDisplayEntry } from '#lib/types/ui/tabledisplay.js';
-	import { cn } from '#lib/utils.js';
 	import { userPreferenceState } from '#lib/utils/user-preferences.js';
 
 	import { setMobileRowSelection, type GroupedData, type SelectionModifiers } from './arcane-table.types.svelte';
@@ -128,7 +128,7 @@
 </script>
 
 {#snippet mobileSkeleton()}
-	{#each Array.from({ length: 6 }, (_, i) => i) as r (r)}
+	{#each { length: 6 }, r (r)}
 		<div class="px-3 py-2.5">
 			<div class="flex items-center gap-3">
 				<Skeleton class="size-9" />

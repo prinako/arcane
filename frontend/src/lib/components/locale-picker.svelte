@@ -1,9 +1,9 @@
 <script lang="ts">
+	import { Label } from '@getarcaneapp/ui/label';
+	import * as Select from '@getarcaneapp/ui/select';
 	import { createMutation, useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
-	import { Label } from '#lib/components/ui/label/index.js';
-	import * as Select from '#lib/components/ui/select/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
@@ -62,7 +62,7 @@
 			if (userStore.current) {
 				await userService.updateMyProfile({ locale });
 			}
-			setLocale(locale);
+			await setLocale(locale);
 			return locale;
 		},
 		onMutate: (locale) => {
@@ -100,7 +100,12 @@
 			onOpenChange?.(open);
 		}}
 	>
-		<Select.Trigger {id} class={compact ? 'h-9 w-32' : 'w-full'} aria-label={ariaLabel} aria-describedby={ariaDescribedby}>
+		<Select.Trigger
+			{id}
+			class={compact ? 'h-9 w-32' : 'w-full'}
+			aria-label={ariaLabel}
+			aria-describedby={ariaDescribedby}
+		>
 			<span class="truncate">{locales[currentLocale]}</span>
 		</Select.Trigger>
 		<Select.Content class={compact ? 'max-w-70 min-w-40' : undefined}>

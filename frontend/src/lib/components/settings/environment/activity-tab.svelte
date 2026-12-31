@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { Input } from '@getarcaneapp/ui/input';
+
 	import SettingsRow from '#lib/components/settings/settings-row.svelte';
 	import SettingsSection from '#lib/components/settings/settings-section.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	import SettingsPanels from '../settings-panels.svelte';
@@ -26,7 +27,9 @@
 				<Input
 					id="activity-history-retention-days"
 					type="number"
-					placeholder={mixed('activityHistoryRetentionDays') ? m.mixed() : m.activity_history_retention_days_placeholder()}
+					placeholder={
+						mixed('activityHistoryRetentionDays') ? m.mixed() : m.activity_history_retention_days_placeholder()
+					}
 					bind:value={formInputs.activityHistoryRetentionDays.value}
 					aria-invalid={!!formInputs.activityHistoryRetentionDays.error}
 					aria-describedby={describedBy}

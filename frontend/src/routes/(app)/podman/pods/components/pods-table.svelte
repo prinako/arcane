@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
 	import { useQueryClient } from '@tanstack/svelte-query';
 
 	import ArcaneTable from '#lib/components/arcane-table/arcane-table.svelte';
@@ -9,16 +10,12 @@
 	import { UniversalMobileCard } from '#lib/components/arcane-table/index.js';
 	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
 	import { EmptyState } from '#lib/components/states/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { CalendarIcon, ContainersIcon, InspectIcon, TrashIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { environmentStore } from '#lib/stores/environment.store.svelte.js';
-	import type { Paginated } from '#lib/types/base.js';
-	import type { Pod } from '#lib/types/podman.js';
+	import type { PaginatedPod, Pod, PodmanPodActionAction } from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
-	import type { PodmanPodAction } from '#lib/types/ui/podman.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import type { EnvironmentPage, EnvironmentRow } from '#lib/utils/environments.js';
 	import { formatDateTimeShort } from '#lib/utils/formatting.js';
@@ -33,7 +30,7 @@
 		requestOptions = $bindable(),
 		onRetry
 	}: {
-		pods: EnvironmentPage<Paginated<Pod>>;
+		pods: EnvironmentPage<PaginatedPod>;
 		requestOptions: SearchPaginationSortRequest;
 		onRetry: () => Promise<unknown>;
 	} = $props();
@@ -45,9 +42,9 @@
 		await queryClient.invalidateQueries({ queryKey: queryKeys.podman.podsPrefix(scope) });
 	}
 
-	const lifecycleActions: PodmanPodAction[] = ['start', 'stop', 'restart', 'pause', 'unpause', 'kill'];
+	const lifecycleActions: PodmanPodActionAction[] = ['start', 'stop', 'restart', 'pause', 'unpause', 'kill'];
 
-	let mobileFieldVisibility = $state<Record<string, boolean>>({});
+	let mobileFieldVisibility = $state.raw<Record<string, boolean>>({});
 
 	const columns = $derived([
 		...environmentColumns<PodRow>(),
@@ -70,7 +67,9 @@
 {#snippet NameCell({ item }: { item: PodRow })}
 	<a
 		class="font-medium hover:underline"
-		href={resolve(`/(app)/podman/pods/[id]?env=${encodeURIComponent(item.environmentId)}`, { id: encodeURIComponent(item.id) })}
+		href={resolve(`/(app)/podman/pods/[id]?env=${encodeURIComponent(item.environmentId)}`, {
+			id: encodeURIComponent(item.id)
+		})}
 	>
 		{item.name}
 	</a>
@@ -92,15 +91,23 @@
 	{formatDateTimeShort(item.created)}
 {/snippet}
 
-{#snippet PodMobileCard({ item, mobileFieldVisibility }: { item: PodRow; mobileFieldVisibility: MobileFieldVisibility })}
+{#snippet PodMobileCard({
+	item,
+	mobileFieldVisibility
+}: {
+	item: PodRow;
+	mobileFieldVisibility: MobileFieldVisibility;
+})}
 	<UniversalMobileCard
 		{item}
 		icon={{ component: ContainersIcon, variant: podmanStateVariant(item.status) === 'green' ? 'emerald' : 'gray' }}
 		title={(item: PodRow) => item.name}
 		subtitle={(item: PodRow) => ((mobileFieldVisibility['id'] ?? false) ? item.id : null)}
-		badges={(mobileFieldVisibility['status'] ?? true)
-			? [(item: PodRow) => ({ variant: podmanStateVariant(item.status), text: item.status })]
-			: []}
+		badges={
+			(mobileFieldVisibility['status'] ?? true)
+				? [(item: PodRow) => ({ variant: podmanStateVariant(item.status), text: item.status })]
+				: []
+		}
 		fields={[
 			{
 				label: m.containers(),
@@ -110,26 +117,30 @@
 				show: mobileFieldVisibility['containers'] ?? true
 			}
 		]}
-		footer={(mobileFieldVisibility['created'] ?? true)
-			? {
-					label: m.common_created(),
-					getValue: (item: PodRow) => formatDateTimeShort(item.created),
-					icon: CalendarIcon
-				}
-			: undefined}
+		footer={
+			(mobileFieldVisibility['created'] ?? true)
+				? {
+						label: m.common_created(),
+						getValue: (item: PodRow) => formatDateTimeShort(item.created),
+						icon: CalendarIcon
+					}
+				: undefined
+		}
 		rowActions={RowActions}
 		href={() =>
-			resolve(`/(app)/podman/pods/[id]?env=${encodeURIComponent(item.environmentId)}`, { id: encodeURIComponent(item.id) })}
+			resolve(`/(app)/podman/pods/[id]?env=${encodeURIComponent(item.environmentId)}`, {
+				id: encodeURIComponent(item.id)
+			})
+		}
 	/>
 {/snippet}
 
 {#snippet RowActions({ item }: { item: PodRow })}
 	<RowActionsMenu name={item.name}>
 		<DropdownMenu.Item
-			onclick={() =>
-				goto(
-					resolve(`/(app)/podman/pods/[id]?env=${encodeURIComponent(item.environmentId)}`, { id: encodeURIComponent(item.id) })
-				)}
+			href={resolve(`/(app)/podman/pods/[id]?env=${encodeURIComponent(item.environmentId)}`, {
+				id: encodeURIComponent(item.id)
+			})}
 		>
 			<InspectIcon class="size-4" />
 			{m.common_inspect()}

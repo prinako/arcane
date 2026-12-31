@@ -20,6 +20,7 @@ import (
 	"kit.getarcane.app/capture"
 	"kit.getarcane.app/docker"
 
+	"getarcane.dev/arcane/v3/internal/common"
 	"getarcane.dev/arcane/v3/pkg/imageref"
 	"getarcane.dev/arcane/v3/pkg/projects"
 	"getarcane.dev/arcane/v3/pkg/selfcontainer"
@@ -28,7 +29,7 @@ import (
 	"getarcane.dev/types/v3"
 )
 
-const providerLabel = "com.getarcaneapp.provider"
+const ContainerLabel = "com.getarcaneapp.provider"
 
 func (e *Engine) fetchContainer(ctx context.Context, definition types.ProviderDefinition, data map[string]any) ([]types.EnvVariable, error) {
 	rendered, err := render("image", definition.Image, data)
@@ -69,6 +70,9 @@ func (e *Engine) fetchContainer(ctx context.Context, definition types.ProviderDe
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to Docker: %w", err)
 	}
+	if common.HasDotSegment(image) {
+		return nil, fmt.Errorf("failed to pull provider image %s: %w", image, common.ErrDotSegmentReference)
+	}
 	if _, inspectErr := dockerClient.ImageInspect(ctx, image); inspectErr != nil {
 		if pullErr := errors.Join(imageref.Pull(ctx, dockerClient, image, mobyClient.ImagePullOptions{}, io.Discard)); pullErr != nil {
 			return nil, fmt.Errorf("failed to pull provider image %s: %w", image, pullErr)
@@ -80,7 +84,7 @@ func (e *Engine) fetchContainer(ctx context.Context, definition types.ProviderDe
 			Image:  image,
 			Cmd:    args,
 			Env:    containerEnv,
-			Labels: map[string]string{selfcontainer.InternalResourceLabel: "true", providerLabel: "true"},
+			Labels: map[string]string{selfcontainer.InternalResourceLabel: "true", ContainerLabel: "true"},
 		},
 		HostConfig: &mobyContainer.HostConfig{},
 	})

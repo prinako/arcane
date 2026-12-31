@@ -487,7 +487,7 @@ func (s *GitOpsSyncService) GetSyncsPaginated(ctx context.Context, environmentID
 			Limit:      params.Limit,
 			SkipCount:  params.SkipCount,
 		},
-	}, q.Preload("Repository").Preload("Project"), &syncs)
+	}, q.Omit("ManagedHashes", "DeployedServices", "LastBackupSnapshot").Preload("Repository"), &syncs)
 	if err != nil {
 		return nil, pagination.Response{}, types.GitOpsSyncCounts{}, fmt.Errorf("failed to paginate gitops syncs: %w", err)
 	}
@@ -1108,6 +1108,11 @@ func (s *GitOpsSyncService) PerformSync(ctx context.Context, req SyncRequest) (s
 			s.projectService.Deployments.Publish(*report)
 		}
 	}
+	if project, found, findErr := s.projectService.FindProjectByID(ctx, kit.FromPtr(syncRecord.ProjectID)); findErr != nil {
+		slog.WarnContext(ctx, "Failed to load project after Git sync", "syncId", syncRecord.ID, "error", findErr)
+	} else if found {
+		s.projectService.HandleProjectFilesChanged(ctx, []string{project.Path})
+	}
 	if _, driftErr := s.GetSyncStatus(syncCtx, GetSyncStatusInput{EnvironmentID: req.EnvironmentID, SyncID: req.SyncID, CheckDrift: true}); driftErr != nil {
 		slog.WarnContext(syncCtx, "Failed to check GitOps drift", "syncId", syncRecord.ID, "error", driftErr)
 	}
@@ -1168,9 +1173,11 @@ func (s *GitOpsSyncService) reconcileBidirectional(
 			Actor:       req.Actor,
 			Result:      &types.GitOpsSyncResult{SyncedAt: result.SyncedAt},
 			Expected:    plan.Expected,
+			Env:         plan.Env,
 			Commit:      commit,
 			Files:       plan.Files,
 			Removed:     plan.Removed,
+			EnvChanged:  plan.EnvChanged,
 			DeferDeploy: true,
 		})
 		if pullErr != nil {

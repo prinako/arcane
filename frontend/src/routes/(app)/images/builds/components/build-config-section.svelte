@@ -1,7 +1,7 @@
 <script lang="ts">
+	import * as Collapsible from '@getarcaneapp/ui/collapsible';
 	import type { Snippet } from 'svelte';
 
-	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
 	import { ArrowDownIcon } from '#lib/icons/index.js';
 
 	let {
@@ -29,9 +29,11 @@
 					<span class="text-sm font-medium">{title}</span>
 					<span class="ml-auto text-xs text-muted-foreground">{description}</span>
 					<ArrowDownIcon
-						class={open
-							? 'size-4 rotate-180 text-muted-foreground transition-transform'
-							: 'size-4 text-muted-foreground transition-transform'}
+						class={
+							open
+								? 'size-4 rotate-180 text-muted-foreground transition-transform'
+								: 'size-4 text-muted-foreground transition-transform'
+						}
 					/>
 				</button>
 			{/snippet}

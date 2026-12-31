@@ -23,12 +23,14 @@ import {
 	type IconType
 } from '#lib/icons/index.js';
 import { m } from '#lib/paraglide/messages.js';
-import type { EnvironmentRef } from '#lib/stores/environment.store.svelte.js';
-import type { BackupStatus } from '#lib/types/backup.js';
-import type { ImageBuildStatus } from '#lib/types/image.js';
-import type { PermissionsManifest } from '#lib/types/role.js';
-import type { ResourceSearchResult } from '#lib/types/search.js';
-import type { User } from '#lib/types/user.js';
+import type {
+	EnvironmentRef,
+	ImageBuildRecord,
+	PermissionsManifest,
+	ResourceSearchResult,
+	SystemBackupRun,
+	User
+} from '#lib/types/api.js';
 import { canReachShownAccessSurface, hasPermission } from '#lib/utils/auth.js';
 import { backupStatusLabel } from '#lib/utils/backups.js';
 import { environmentHref, limitEnvironments } from '#lib/utils/environments.js';
@@ -114,7 +116,10 @@ export const resourceTypes: Record<string, ResourceType> = {
 		heading: () => m.containers(),
 		icon: ContainersIcon,
 		href: (result) =>
-			environmentHref(resolve('/(app)/containers/[containerId]', { containerId: result.id }), result.environmentId ?? ''),
+			environmentHref(
+				resolve('/(app)/containers/[containerId]', { containerId: result.id }),
+				result.environmentId ?? ''
+			),
 		detail: (result) => getContainerStatusLabel(result.detail ?? ''),
 		accessSurfaces: ['route.containers.detail'],
 		permission: 'containers:list'
@@ -131,7 +136,8 @@ export const resourceTypes: Record<string, ResourceType> = {
 	image: {
 		heading: () => m.images(),
 		icon: ImagesIcon,
-		href: (result) => environmentHref(resolve('/(app)/images/[imageId]', { imageId: result.id }), result.environmentId ?? ''),
+		href: (result) =>
+			environmentHref(resolve('/(app)/images/[imageId]', { imageId: result.id }), result.environmentId ?? ''),
 		accessSurfaces: ['route.images.detail'],
 		permission: 'images:list'
 	},
@@ -143,7 +149,7 @@ export const resourceTypes: Record<string, ResourceType> = {
 				`${resolve('/(app)/images/builds')}?tab=history&build=${encodeURIComponent(result.id)}`,
 				result.environmentId ?? ''
 			),
-		detail: (result) => buildHistoryStatusLabel(result.detail as ImageBuildStatus),
+		detail: (result) => buildHistoryStatusLabel(result.detail as ImageBuildRecord['status']),
 		accessSurfaces: ['route.images.builds'],
 		permission: 'images:list'
 	},
@@ -168,7 +174,10 @@ export const resourceTypes: Record<string, ResourceType> = {
 		icon: BackupIcon,
 		href: backupHref,
 		detail: (result) =>
-			[backupStatusLabel(result.detail as BackupStatus), result.createdAt && formatDateTimeShort(result.createdAt)]
+			[
+				backupStatusLabel(result.detail as SystemBackupRun['status']),
+				result.createdAt && formatDateTimeShort(result.createdAt)
+			]
 				.filter(Boolean)
 				.join(' · '),
 		accessSurfaces: ['route.volumes.detail', 'route.projects.detail', 'settings.category.systembackups'],
@@ -192,7 +201,10 @@ export const resourceTypes: Record<string, ResourceType> = {
 		heading: () => `${m.swarm()} · ${m.services()}`,
 		icon: ContainersIcon,
 		href: (result) =>
-			environmentHref(resolve('/(app)/swarm/services/[serviceId]', { serviceId: result.id }), result.environmentId ?? ''),
+			environmentHref(
+				resolve('/(app)/swarm/services/[serviceId]', { serviceId: result.id }),
+				result.environmentId ?? ''
+			),
 		accessSurfaces: ['route.swarm.services.detail'],
 		permission: 'swarm-services:list',
 		runtime: 'swarm'
@@ -238,7 +250,10 @@ export const resourceTypes: Record<string, ResourceType> = {
 		heading: () => `${m.podman()} · ${m.podman_pods_title()}`,
 		icon: ContainersIcon,
 		href: (result) =>
-			environmentHref(resolve('/(app)/podman/pods/[id]', { id: encodeURIComponent(result.id) }), result.environmentId ?? ''),
+			environmentHref(
+				resolve('/(app)/podman/pods/[id]', { id: encodeURIComponent(result.id) }),
+				result.environmentId ?? ''
+			),
 		detail: statusLabel,
 		accessSurfaces: ['route.podman.pods.detail'],
 		permission: 'podman-pods:list',
@@ -300,10 +315,10 @@ export const resourceTypes: Record<string, ResourceType> = {
 		accessSurfaces: ['route.environments.detail']
 	},
 	's3-destination': {
-		heading: () => m.s3_destinations_title(),
+		heading: () => m.remote_destinations_title(),
 		icon: BackupIcon,
-		href: () => resolve('/(app)/system/backups/s3'),
-		accessSurfaces: ['settings.category.s3destinations']
+		href: () => resolve('/(app)/system/backups/destinations'),
+		accessSurfaces: ['settings.category.remotedestinations']
 	},
 	user: {
 		heading: () => m.users_title(),

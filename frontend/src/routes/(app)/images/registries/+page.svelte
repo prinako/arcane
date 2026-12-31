@@ -1,19 +1,18 @@
 <script lang="ts">
+	import * as ResponsiveDialog from '@getarcaneapp/ui/responsive-dialog';
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	import ContainerRegistryFormSheet from '#lib/components/sheets/container-registry-sheet.svelte';
 	import { EmptyState } from '#lib/components/states/index.js';
-	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { RegistryIcon } from '#lib/icons/index.js';
 	import { ResourcePageLayout, type ActionButton } from '#lib/layouts/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { containerRegistryListQuery, containerRegistryPullUsageQuery } from '#lib/query/container-registries.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { containerRegistryService } from '#lib/services/container-registry-service.js';
-	import type { ContainerRegistry, ContainerRegistryPullUsage } from '#lib/types/containerregistry.js';
-	import type { ContainerRegistryCreate, ContainerRegistryUpdate } from '#lib/types/ui/containerregistry.js';
+	import type { ContainerRegistry, ContainerRegistryBody, ContainerRegistryPullUsage } from '#lib/types/api.js';
 	import { extractApiErrorMessage, handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { hasShownPermission } from '#lib/utils/environments.js';
 	import { ResourceListPageState } from '#lib/utils/resource-list-page.svelte.js';
@@ -28,7 +27,7 @@
 	let isRegistryDialogOpen = $state(false);
 	let isInfoDialogOpen = $state(false);
 	let isRefreshing = $state(false);
-	let registryToEdit = $state<ContainerRegistry | null>(null);
+	let registryToEdit = $state.raw<ContainerRegistry | null>(null);
 	const registriesQuery = createQuery(() => ({
 		...containerRegistryListQuery(pageState.requestOptions),
 		placeholderData: (previous) => previous
@@ -44,17 +43,11 @@
 	});
 
 	const saveRegistryMutation = createMutation(() => ({
-		mutationFn: ({
-			registry,
-			target
-		}: {
-			registry: ContainerRegistryCreate | ContainerRegistryUpdate;
-			target: ContainerRegistry | null;
-		}) => {
+		mutationFn: ({ registry, target }: { registry: ContainerRegistryBody; target: ContainerRegistry | null }) => {
 			if (target) {
-				return containerRegistryService.updateRegistry(target.id, registry as ContainerRegistryUpdate);
+				return containerRegistryService.updateRegistry(target.id, registry);
 			}
-			return containerRegistryService.createRegistry(registry as ContainerRegistryCreate);
+			return containerRegistryService.createRegistry(registry);
 		},
 		onSuccess: async (_result, { target }) => {
 			if (target) {
@@ -98,7 +91,7 @@
 		registry,
 		isEditMode
 	}: {
-		registry: ContainerRegistryCreate | ContainerRegistryUpdate;
+		registry: ContainerRegistryBody;
 		isEditMode: boolean;
 	}) {
 		saveRegistryMutation.mutate({ registry, target: isEditMode && registryToEdit?.id ? registryToEdit : null });
@@ -170,45 +163,44 @@
 			/>
 		{/key}
 
-		<Dialog.Root bind:open={isInfoDialogOpen}>
-			<Dialog.Content class="max-w-2xl">
-				<Dialog.Header>
-					<Dialog.Title>{m.registries_info_title()}</Dialog.Title>
-					<Dialog.Description>{m.registries_info_description()}</Dialog.Description>
-				</Dialog.Header>
-				<div class="grid grid-cols-1 gap-6 py-4 md:grid-cols-2">
-					<div class="space-y-3">
-						<h4 class="text-sm font-medium">{m.registries_popular_public_title()}</h4>
-						<div class="space-y-2 text-sm">
-							<div class="flex justify-between">
-								<span class="text-muted-foreground">{m.registry_docker_hub()}</span>
-								<code class="rounded-xl bg-muted px-2 py-1 text-xs">{m.registry_docker_hub_url()}</code>
-							</div>
-							<div class="flex justify-between">
-								<span class="text-muted-foreground">{m.registry_github_container_registry()}</span>
-								<code class="rounded-xl bg-muted px-2 py-1 text-xs">{m.registry_github_url()}</code>
-							</div>
-							<div class="flex justify-between">
-								<span class="text-muted-foreground">{m.registry_google_container_registry()}</span>
-								<code class="rounded-xl bg-muted px-2 py-1 text-xs">{m.registry_google_url()}</code>
-							</div>
-							<div class="flex justify-between">
-								<span class="text-muted-foreground">{m.registry_quay_io()}</span>
-								<code class="rounded-xl bg-muted px-2 py-1 text-xs">{m.registry_quay_url()}</code>
-							</div>
+		<ResponsiveDialog.Root
+			bind:open={isInfoDialogOpen}
+			title={m.registries_info_title()}
+			description={m.registries_info_description()}
+			contentClass="sm:max-w-2xl"
+		>
+			<div class="grid grid-cols-1 gap-6 pt-4 pb-6 md:grid-cols-2">
+				<div class="space-y-3">
+					<h4 class="text-sm font-medium">{m.registries_popular_public_title()}</h4>
+					<div class="space-y-2 text-sm">
+						<div class="flex justify-between">
+							<span class="text-muted-foreground">{m.registry_docker_hub()}</span>
+							<code class="rounded-xl bg-muted px-2 py-1 text-xs">{m.registry_docker_hub_url()}</code>
 						</div>
-					</div>
-					<div class="space-y-3">
-						<h4 class="text-sm font-medium">{m.registries_auth_notes_title()}</h4>
-						<div class="space-y-1 text-sm text-muted-foreground">
-							<p>• {m.registries_auth_notes_bullet_docker_hub()}</p>
-							<p>• {m.registries_auth_notes_bullet_github()}</p>
-							<p>• {m.registries_auth_notes_bullet_anonymous()}</p>
-							<p>• {m.registries_auth_notes_bullet_encrypted()}</p>
+						<div class="flex justify-between">
+							<span class="text-muted-foreground">{m.registry_github_container_registry()}</span>
+							<code class="rounded-xl bg-muted px-2 py-1 text-xs">{m.registry_github_url()}</code>
+						</div>
+						<div class="flex justify-between">
+							<span class="text-muted-foreground">{m.registry_google_container_registry()}</span>
+							<code class="rounded-xl bg-muted px-2 py-1 text-xs">{m.registry_google_url()}</code>
+						</div>
+						<div class="flex justify-between">
+							<span class="text-muted-foreground">{m.registry_quay_io()}</span>
+							<code class="rounded-xl bg-muted px-2 py-1 text-xs">{m.registry_quay_url()}</code>
 						</div>
 					</div>
 				</div>
-			</Dialog.Content>
-		</Dialog.Root>
+				<div class="space-y-3">
+					<h4 class="text-sm font-medium">{m.registries_auth_notes_title()}</h4>
+					<div class="space-y-1 text-sm text-muted-foreground">
+						<p>• {m.registries_auth_notes_bullet_docker_hub()}</p>
+						<p>• {m.registries_auth_notes_bullet_github()}</p>
+						<p>• {m.registries_auth_notes_bullet_anonymous()}</p>
+						<p>• {m.registries_auth_notes_bullet_encrypted()}</p>
+					</div>
+				</div>
+			</div>
+		</ResponsiveDialog.Root>
 	{/snippet}
 </ResourcePageLayout>

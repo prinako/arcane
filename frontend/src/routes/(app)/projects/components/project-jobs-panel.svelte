@@ -1,15 +1,15 @@
 <script lang="ts">
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import { cn } from '@getarcaneapp/ui/utils';
 	import { toast } from 'svelte-sonner';
 
 	import ActionMenuItem from '#lib/components/arcane-table/cells/action-menu-item.svelte';
 	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { ClockIcon, JobsIcon, PlayIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { projectService } from '#lib/services/project-service.js';
 	import { operationWatchStore } from '#lib/stores/operation-watch.store.svelte.js';
-	import type { ProjectJob } from '#lib/types/project.js';
-	import { cn } from '#lib/utils.js';
+	import type { ProjectJob } from '#lib/types/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
@@ -54,7 +54,9 @@
 	<div class="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
 		{#each jobs as job (job.name)}
 			{const reason = $derived(runDisabledReason(job))}
-			<div class="group rounded-lg px-2 py-1.5 transition-colors hover:bg-foreground/4 has-data-[state=open]:bg-foreground/7">
+			<div
+				class="group rounded-lg px-2 py-1.5 transition-colors hover:bg-foreground/4 has-data-[state=open]:bg-foreground/7"
+			>
 				<div class="flex items-center gap-2">
 					<JobsIcon class="size-4 shrink-0 text-muted-foreground" />
 					<span class={cn('min-w-0 flex-1 truncate text-sm', job.disabled && 'text-muted-foreground')} title={job.name}>

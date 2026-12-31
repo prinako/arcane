@@ -10,8 +10,7 @@
 	import { swarmEnvironmentsQuery } from '#lib/query/swarm.js';
 	import { swarmKvListQuery } from '#lib/query/swarm.js';
 	import { swarmService } from '#lib/services/swarm-service.js';
-	import type { Paginated } from '#lib/types/base.js';
-	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
+	import type { Paginated, SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import type { SwarmKvSummary } from '#lib/types/ui/swarm.js';
 	import { handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
@@ -42,7 +41,7 @@
 	const pageState = new ResourceListPageState<SearchPaginationSortRequest>(untrack(() => initialRequestOptions));
 	let isSheetOpen = $state(false);
 	let sheetSession = $state(0);
-	let itemToEdit = $state<SwarmKvSummary | null>(null);
+	let itemToEdit = $state.raw<SwarmKvSummary | null>(null);
 	let sheetEnvironmentId = $state('');
 
 	const itemsQuery = createQuery(() =>
@@ -85,7 +84,8 @@
 			create: {
 				allowed: swarm.managers.some((env) => hasPermission(resource.permissions.create, env.id)),
 				label: resource.createLabel(),
-				onclick: () => openSheet(null, destinationEnvironmentId(sheetEnvironmentId, resource.permissions.create, swarm.managers))
+				onclick: () =>
+					openSheet(null, destinationEnvironmentId(sheetEnvironmentId, resource.permissions.create, swarm.managers))
 			},
 			refreshLabel: m.common_refresh(),
 			onRefresh: refresh,
@@ -103,7 +103,7 @@
 	]);
 </script>
 
-<ResourcePageLayout title={resource.title()} subtitle={resource.subtitle()} {actionButtons} {statCards}>
+<ResourcePageLayout title={resource.title()} {actionButtons} {statCards}>
 	{#snippet mainContent()}
 		<SwarmKvTable
 			{resource}

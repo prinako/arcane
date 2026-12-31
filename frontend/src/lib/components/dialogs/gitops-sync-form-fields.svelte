@@ -1,19 +1,19 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import * as Alert from '@getarcaneapp/ui/alert';
+	import { Button } from '@getarcaneapp/ui/button';
+	import * as Collapsible from '@getarcaneapp/ui/collapsible';
+	import { Input } from '@getarcaneapp/ui/input';
+	import { Label } from '@getarcaneapp/ui/label';
+	import { Switch } from '@getarcaneapp/ui/switch';
 	import type { Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	import FormInput from '#lib/components/form/form-input.svelte';
 	import SelectWithLabel from '#lib/components/form/select-with-label.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
-	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { ArrowRightIcon, CodeIcon, InfoIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { GitOpsRedeployPolicy } from '#lib/types/gitops.js';
+	import type { GitOpsSync } from '#lib/types/api.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 
 	import type {
@@ -58,6 +58,12 @@
 
 	const inputs = $derived(form.inputs);
 
+	let limitsOpen = $state(false);
+	let lifecycleOpen = $state(false);
+	const limitsInvalid = $derived(
+		!!(inputs.maxSyncFiles.error || inputs.maxSyncTotalSizeMb.error || inputs.maxSyncBinarySizeMb.error)
+	);
+
 	let envFileInput = $state<HTMLInputElement>();
 
 	async function loadEnvFile(event: Event & { currentTarget: HTMLInputElement }) {
@@ -84,7 +90,7 @@
 		{ value: 'running', label: m.when_running() },
 		{ value: 'always', label: m.common_always() },
 		{ value: 'never', label: m.never_files_only() }
-	] satisfies { value: GitOpsRedeployPolicy; label: string }[];
+	] satisfies { value: NonNullable<GitOpsSync['redeployPolicy']>; label: string }[];
 
 	const redeployPolicyOptions = $derived(
 		selectedTargetType === 'swarm_stack'
@@ -104,12 +110,20 @@
 	});
 
 	const newProjectOption = '__new__';
-	const deployProjectOptions = $derived([{ value: newProjectOption, label: m.create_new_project() }, ...projectOptions]);
+	const deployProjectOptions = $derived([
+		{ value: newProjectOption, label: m.create_new_project() },
+		...projectOptions
+	]);
 </script>
 
 {#if !bidirectional}
 	<div class="grid gap-3 sm:grid-cols-2">
-		<FormInput label={m.git_sync_name()} type="text" placeholder={m.common_name_placeholder()} bind:input={inputs.name} />
+		<FormInput
+			label={m.git_sync_name()}
+			type="text"
+			placeholder={m.common_name_placeholder()}
+			bind:input={inputs.name}
+		/>
 
 		<SelectWithLabel
 			id="targetType"
@@ -208,12 +222,15 @@
 			value={inputs.redeployPolicy.value}
 			options={redeployPolicyOptions}
 			error={inputs.redeployPolicy.error}
-			onValueChange={(value) => (inputs.redeployPolicy.value = value as GitOpsRedeployPolicy)}
+			onValueChange={(value) => (inputs.redeployPolicy.value = value as typeof inputs.redeployPolicy.value)}
 		/>
 	</div>
 </div>
 
-<Collapsible.Root class="group/collapsible">
+<Collapsible.Root
+	bind:open={() => limitsOpen || limitsInvalid, (open) => (limitsOpen = open)}
+	class="group/collapsible"
+>
 	<Collapsible.Trigger>
 		{#snippet child({ props })}
 			<button
@@ -262,7 +279,10 @@
 </Collapsible.Root>
 
 {#if lifecycleEnabled && canManageLifecycle && selectedTargetType === 'project'}
-	<Collapsible.Root class="group/collapsible">
+	<Collapsible.Root
+		bind:open={() => lifecycleOpen || !!inputs.preDeployTimeoutSec.error, (open) => (lifecycleOpen = open)}
+		class="group/collapsible"
+	>
 		<Collapsible.Trigger>
 			{#snippet child({ props })}
 				<button
@@ -359,7 +379,9 @@
 	</p>
 {:else if lifecycleEnabled}
 	<p class="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-		<span><span class="font-medium">{m.git_sync_pre_deploy_title()}</span> · {m.git_sync_pre_deploy_managed_hint()}</span>
+		<span>
+			<span class="font-medium">{m.git_sync_pre_deploy_title()}</span> · {m.git_sync_pre_deploy_managed_hint()}
+		</span>
 		<span class="inline-flex shrink-0 items-center gap-1.5">
 			{#if hookConfigured}
 				<CodeIcon class="size-3.5" />

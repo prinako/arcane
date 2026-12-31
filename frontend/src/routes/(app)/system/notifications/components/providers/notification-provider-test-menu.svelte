@@ -23,8 +23,9 @@
 </script>
 
 <script lang="ts">
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
+
 	import { ArrowDownIcon, SendEmailIcon, type IconType } from '#lib/icons/index.js';
 
 	interface Props {
@@ -53,7 +54,14 @@
 {#snippet menu()}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger disabled={disabled || isTesting}>
-			<ArcaneButton action="base" tone="outline" disabled={disabled || isTesting} loading={isTesting} {icon} customLabel={label}>
+			<ArcaneButton
+				action="base"
+				tone="outline"
+				disabled={disabled || isTesting}
+				loading={isTesting}
+				{icon}
+				customLabel={label}
+			>
 				<ArrowDownIcon class="ml-2 size-4" />
 			</ArcaneButton>
 		</DropdownMenu.Trigger>

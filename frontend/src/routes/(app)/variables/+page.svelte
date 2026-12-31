@@ -1,13 +1,12 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import * as Tabs from '@getarcaneapp/ui/tabs';
 	import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
 	import VariableFormSheet from '#lib/components/sheets/variable-form-sheet.svelte';
 	import { TabBar } from '#lib/components/tab-bar/index.js';
-	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { useUrlTab } from '#lib/hooks/use-url-tab.svelte.js';
 	import { ApiKeyIcon, LockIcon, VariableIcon } from '#lib/icons/index.js';
 	import { ResourcePageLayout, type ActionButton } from '#lib/layouts/index.js';
@@ -16,10 +15,8 @@
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { variableListQuery } from '#lib/query/variables.js';
 	import { variableService } from '#lib/services/variable-service.js';
-	import type { GlobalVariable } from '#lib/types/env.js';
-	import type { Provider } from '#lib/types/provider.js';
-	import { GLOBAL_SCOPE } from '#lib/types/role.js';
-	import type { GlobalVariableCreate, GlobalVariableUpdate } from '#lib/types/ui/env.js';
+	import type { GlobalVariable, GlobalVariableBody, Provider } from '#lib/types/api.js';
+	import { GLOBAL_SCOPE } from '#lib/types/ui/role.js';
 	import { extractApiErrorMessage } from '#lib/utils/api.js';
 	import { hasPermission } from '#lib/utils/auth.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
@@ -29,9 +26,9 @@
 	import { refreshProvider, reportSyncResults } from './provider-sync.js';
 
 	type VariableFormPayload =
-		| { mode: 'create'; variable: GlobalVariableCreate }
-		| { mode: 'edit'; id: string; variable: GlobalVariableUpdate }
-		| { mode: 'bulk'; variables: GlobalVariableCreate[] };
+		| { mode: 'create'; variable: GlobalVariableBody }
+		| { mode: 'edit'; id: string; variable: GlobalVariableBody }
+		| { mode: 'bulk'; variables: GlobalVariableBody[] };
 
 	let { data } = $props();
 
@@ -42,7 +39,7 @@
 	const plainVariables = $derived(variables.filter((variable) => !variable.isSecret));
 	let isSheetOpen = $state(false);
 	let variableSession = $state(0);
-	let variableToEdit = $state<GlobalVariable | null>(null);
+	let variableToEdit = $state.raw<GlobalVariable | null>(null);
 	let defaultSecret = $state(false);
 
 	const providersQuery = createQuery(() => ({ ...providerListQuery(), enabled: data.showProviders }));
@@ -74,10 +71,6 @@
 		defaultSecret = variable.isSecret;
 		variableSession += 1;
 		isSheetOpen = true;
-	}
-
-	function openProviderSettings(provider: Provider) {
-		void goto(`${resolve('/(app)/variables/providers')}?edit=${encodeURIComponent(provider.id)}`);
 	}
 
 	const saveVariableMutation = createMutation(() => ({
@@ -182,7 +175,7 @@
 				action: 'edit',
 				label: m.providers(),
 				icon: ApiKeyIcon,
-				onclick: () => goto(resolve('/(app)/variables/providers'))
+				href: resolve('/(app)/variables/providers')
 			});
 		}
 		return buttons;
@@ -190,7 +183,12 @@
 </script>
 
 {#snippet variablesContent()}
-	<VariableTable variables={plainVariables} environments={data.environments} onEdit={openEditSheet} onDelete={handleDelete} />
+	<VariableTable
+		variables={plainVariables}
+		environments={data.environments}
+		onEdit={openEditSheet}
+		onDelete={handleDelete}
+	/>
 {/snippet}
 
 {#snippet secretsContent()}
@@ -201,7 +199,6 @@
 		{refreshingIds}
 		onEditVariable={openEditSheet}
 		onDeleteVariable={handleDelete}
-		onEditProvider={openProviderSettings}
 		onRefreshProvider={(provider) => refreshProviders([provider])}
 	/>
 {/snippet}

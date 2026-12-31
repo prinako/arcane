@@ -1,6 +1,7 @@
-import { browser } from '$app/env';
 import type { ResolvedPathname } from '$app/types';
 import { createContext } from 'svelte';
+import type { Attachment } from 'svelte/attachments';
+import { on } from 'svelte/events';
 
 import {
 	DEFAULT_LANDING_PAGE,
@@ -17,7 +18,8 @@ export const [getMobileNavigation, setMobileNavigation] = createContext<{
 
 export function getEffectiveNavigationSettings(): MobileNavigationSettings {
 	return {
-		pinnedItems: userStore.current?.preferences?.mobileNavigationPinnedItems ?? defaultMobileNavigationSettings.pinnedItems,
+		pinnedItems:
+			userStore.current?.preferences?.mobileNavigationPinnedItems ?? defaultMobileNavigationSettings.pinnedItems,
 		showLabels: userStore.current?.preferences?.mobileNavigationShowLabels ?? defaultMobileNavigationSettings.showLabels
 	};
 }
@@ -33,7 +35,6 @@ export type ShortcutKey = 'mod' | 'shift' | 'alt' | 'ctrl' | 'meta' | (string & 
 const MODIFIER_KEYS = new Set(['mod', 'shift', 'alt', 'ctrl', 'meta']);
 
 function isMacOS(): boolean {
-	if (!browser) return false;
 	const platform = navigator?.platform?.toLowerCase() ?? '';
 	const userAgent = navigator?.userAgent?.toLowerCase() ?? '';
 	return platform.includes('mac') || userAgent.includes('mac');
@@ -114,7 +115,7 @@ function getExpectedCode(key: string): string | null {
 
 export function toPortHref(hostPort: string, baseServerUrl?: string): string {
 	try {
-		const base = baseServerUrl || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+		const base = baseServerUrl || window.location.origin;
 		const scheme = hostPort.endsWith('443') ? 'https' : 'http';
 		const host = afterSubstring(base, '://');
 
@@ -209,7 +210,13 @@ function gitRouteSegment(provider: string, route: GitRoute): string | null {
 	}
 }
 
-export function toGitRouteUrl(repositoryUrl: string, route: GitRoute, ref: string, path = '', provider = ''): string | null {
+export function toGitRouteUrl(
+	repositoryUrl: string,
+	route: GitRoute,
+	ref: string,
+	path = '',
+	provider = ''
+): string | null {
 	const base = toGitWebUrl(repositoryUrl);
 	const encodedRef = encodePathSegments(ref.trim());
 	if (!base || !encodedRef) return null;
@@ -222,4 +229,15 @@ export function toGitRouteUrl(repositoryUrl: string, route: GitRoute, ref: strin
 	} catch {
 		return null;
 	}
+}
+
+// The shortcut clicks the button, so disabled and loading block it and hidden buttons (inactive tabs) ignore it.
+export function clickOnShortcut(keys: ShortcutKey[]): Attachment<HTMLElement> {
+	return (node) =>
+		on(window, 'keydown', (event) => {
+			if (event.defaultPrevented || userStore.current?.preferences?.keyboardShortcutsEnabled === false) return;
+			if (!matchesShortcutEvent(keys, event) || !node.checkVisibility()) return;
+			event.preventDefault();
+			node.click();
+		});
 }

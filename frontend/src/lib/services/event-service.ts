@@ -1,5 +1,4 @@
-import type { Paginated } from '#lib/types/base.js';
-import type { Event, EventSeverityCounts } from '#lib/types/event.js';
+import type { Event, EventSeverityCounts, PaginatedEvent } from '#lib/types/api.js';
 import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 import { transformPaginationParams } from '#lib/utils/tables.js';
 
@@ -7,9 +6,9 @@ import BaseAPIService, { type APIRequestConfig } from './api-service';
 
 class EventService extends BaseAPIService {
 	// An empty environmentIds means every environment.
-	async getEvents(options?: SearchPaginationSortRequest, environmentIds: string[] = []): Promise<Paginated<Event>> {
+	async getEvents(options?: SearchPaginationSortRequest, environmentIds: string[] = []): Promise<PaginatedEvent> {
 		const params = { ...transformPaginationParams(options), environmentId: environmentIds.join(',') || undefined };
-		const res = await this.api.get<Paginated<Event>>('/events', { params });
+		const res = await this.api.get<PaginatedEvent>('/events', { params });
 		return res.data;
 	}
 
@@ -18,7 +17,10 @@ class EventService extends BaseAPIService {
 		request: { types: string[]; limit: number },
 		config?: APIRequestConfig
 	): Promise<Event[]> {
-		const params = new URLSearchParams([...request.types.map((type) => ['type', type]), ['limit', String(request.limit)]]);
+		const params = new URLSearchParams([
+			...request.types.map((type) => ['type', type]),
+			['limit', String(request.limit)]
+		]);
 		return this.handleResponse(this.api.get(`/agents/${scope}/events`, { ...config, params }));
 	}
 
@@ -34,7 +36,9 @@ class EventService extends BaseAPIService {
 	}
 
 	async deleteAll(environmentIds: string[] = []): Promise<void> {
-		return this.handleResponse(this.api.delete('/events', { params: { environmentId: environmentIds.join(',') || undefined } }));
+		return this.handleResponse(
+			this.api.delete('/events', { params: { environmentId: environmentIds.join(',') || undefined } })
+		);
 	}
 }
 

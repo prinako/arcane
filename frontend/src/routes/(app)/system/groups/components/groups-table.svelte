@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import * as DropdownMenu from '@getarcaneapp/ui/dropdown-menu';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
@@ -9,13 +9,12 @@
 	import { UniversalMobileCard } from '#lib/components/arcane-table/index.js';
 	import RowActionsMenu from '#lib/components/arcane-table/row-actions-menu.svelte';
 	import IfPermitted from '#lib/components/if-permitted.svelte';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { EmptyState } from '#lib/components/states/index.js';
 	import { EditIcon, ShieldAlertIcon, TrashIcon, UsersIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { groupService } from '#lib/services/group-service.js';
 	import userStore from '#lib/stores/user-store.svelte.js';
-	import type { Paginated } from '#lib/types/base.js';
-	import type { Group } from '#lib/types/group.js';
+	import type { Group, PaginatedGroup } from '#lib/types/api.js';
 	import type { SearchPaginationSortRequest } from '#lib/types/ui/pagination.js';
 	import { bulkConfirmAndRun, confirmAndRun } from '#lib/utils/bulk-actions.js';
 
@@ -29,7 +28,7 @@
 		onRetry,
 		refreshError
 	}: {
-		groups: Paginated<Group>;
+		groups: PaginatedGroup;
 		selectedIds: string[];
 		requestOptions: SearchPaginationSortRequest;
 		onRetry: () => Promise<unknown>;
@@ -56,7 +55,8 @@
 			run: (groupId) => groupService.delete(groupId),
 			messages: {
 				success: (count) => m.common_bulk_delete_success({ count, resource: m.groups() }),
-				partial: (success, total, failed) => m.common_bulk_delete_partial({ success, total, failed, resource: m.groups() }),
+				partial: (success, total, failed) =>
+					m.common_bulk_delete_partial({ success, total, failed, resource: m.groups() }),
 				failure: () => m.common_bulk_delete_failed({ count: ids.length, resource: m.groups() })
 			},
 			setLoading: (loading) => (isLoading.removing = loading),
@@ -115,13 +115,15 @@
 		})
 	]);
 
-	let mobileFieldVisibility = $state<Record<string, boolean>>({});
+	let mobileFieldVisibility = $state.raw<Record<string, boolean>>({});
 </script>
 
 {#snippet NameCell({ item }: { item: Group })}
-	<div class="flex items-center gap-2">
+	{#if isAdmin}
+		<a class="font-medium hover:underline" href={resolve('/(app)/system/groups/[id]', { id: item.id })}>{item.name}</a>
+	{:else}
 		<span class="font-medium">{item.name}</span>
-	</div>
+	{/if}
 {/snippet}
 
 {#snippet DescriptionCell({ item }: { item: Group })}
@@ -140,12 +142,20 @@
 	<span class="tabular-nums">{m.role_assignments_count({ count: item.roleAssignmentCount })}</span>
 {/snippet}
 
-{#snippet GroupMobileCardSnippet({ item, mobileFieldVisibility }: { item: Group; mobileFieldVisibility: MobileFieldVisibility })}
+{#snippet GroupMobileCardSnippet({
+	item,
+	mobileFieldVisibility
+}: {
+	item: Group;
+	mobileFieldVisibility: MobileFieldVisibility;
+})}
 	<UniversalMobileCard
 		{item}
 		icon={{ component: UsersIcon, variant: 'blue' }}
 		title={(item: Group) => item.name}
-		subtitle={(item: Group) => ((mobileFieldVisibility['description'] ?? true) && item.description ? item.description : null)}
+		subtitle={(item: Group) =>
+			(mobileFieldVisibility['description'] ?? true) && item.description ? item.description : null
+		}
 		fields={[
 			{
 				label: m.group_members(),
@@ -163,6 +173,7 @@
 			}
 		]}
 		rowActions={RowActions}
+		href={isAdmin ? (item: Group) => resolve('/(app)/system/groups/[id]', { id: item.id }) : undefined}
 	/>
 {/snippet}
 
@@ -170,7 +181,7 @@
 	{#if isAdmin}
 		<RowActionsMenu name={item.name}>
 			<IfPermitted adminOnly>
-				<DropdownMenu.Item onclick={() => goto(resolve('/(app)/system/groups/[id]', { id: item.id }))}>
+				<DropdownMenu.Item href={resolve('/(app)/system/groups/[id]', { id: item.id })}>
 					<EditIcon class="size-4" />
 					{m.common_edit()}
 				</DropdownMenu.Item>
@@ -199,4 +210,8 @@
 	{mobileFields}
 	rowActions={RowActions}
 	mobileCard={GroupMobileCardSnippet}
-/>
+>
+	{#snippet emptyState()}
+		<EmptyState icon={UsersIcon} title={m.no_groups_yet()} description={m.create_group_to_share_roles()} />
+	{/snippet}
+</ArcaneTable>

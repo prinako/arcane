@@ -16,11 +16,10 @@ import type {
 	Activity,
 	ActivityDetail,
 	ActivityMessage,
-	ActivityStatus,
 	ActivityStreamEvent,
-	ActivityType
-} from '#lib/types/activity.js';
-import type { Environment } from '#lib/types/environment.js';
+	Environment,
+	EnvironmentFailure
+} from '#lib/types/api.js';
 import type {
 	ActivityBatchGroup,
 	ActivityClearHistorySummary,
@@ -28,7 +27,7 @@ import type {
 	ActivityGroup
 } from '#lib/types/ui/activity.js';
 import { extractApiErrorMessage } from '#lib/utils/api.js';
-import { limitEnvironments, readAcrossEnvironments, type EnvironmentFailure } from '#lib/utils/environments.js';
+import { limitEnvironments, readAcrossEnvironments } from '#lib/utils/environments.js';
 import { instantEpochMilliseconds, parseInstant } from '#lib/utils/formatting.js';
 import { tryCatch } from '#lib/utils/try-catch.js';
 
@@ -79,7 +78,7 @@ function getActivitySortTime(activity: Activity): number {
 	return sortTime;
 }
 
-function isActiveStatus(status: ActivityStatus): boolean {
+function isActiveStatus(status: Activity['status']): boolean {
 	return status === 'queued' || status === 'running';
 }
 
@@ -134,7 +133,7 @@ function batchGroup(batchId: string, items: Activity[]): ActivityBatchGroup {
 	};
 }
 
-function batchStatus(items: Activity[], failed: number): ActivityStatus {
+function batchStatus(items: Activity[], failed: number): Activity['status'] {
 	if (items.some((item) => isActiveStatus(item.status))) {
 		return items.some((item) => item.status === 'running') ? 'running' : 'queued';
 	}
@@ -155,7 +154,8 @@ function activeUpdateKeys(activities: readonly Activity[]): Set<string> {
 	return new Set(
 		activities
 			.filter(
-				(activity) => activity.type === 'auto_update' && activity.resourceType === 'container' && isActiveStatus(activity.status)
+				(activity) =>
+					activity.type === 'auto_update' && activity.resourceType === 'container' && isActiveStatus(activity.status)
 			)
 			.map((activity) => `${activity.sourceEnvironmentId || activity.environmentId}:${activity.resourceId}`)
 	);
@@ -184,8 +184,8 @@ type ActivityStoreState = {
 	cancellingIds: Record<string, boolean>;
 	expandedBatchIds: Record<string, boolean>;
 	searchTerm: string;
-	statusFilters: ActivityStatus[];
-	typeFilters: ActivityType[];
+	statusFilters: Activity['status'][];
+	typeFilters: Activity['type'][];
 	open: boolean;
 	focusedKey: string | null;
 };
@@ -218,7 +218,7 @@ function createActivityStore() {
 	let session = new AbortController();
 	let requestedEnvironments: Record<string, string> = {};
 	/* oxvelte-disable svelte/prefer-svelte-reactivity -- Notification bookkeeping must not invalidate subscribers. */
-	const observedStatusById = new Map<string, ActivityStatus>();
+	const observedStatusById = new Map<string, Activity['status']>();
 	const completionToastQueuedIds = new Set<string>();
 	const activitySubscribers = new Set<(activities: readonly Activity[]) => void>();
 	/* oxvelte-enable svelte/prefer-svelte-reactivity */
@@ -258,7 +258,7 @@ function createActivityStore() {
 	const core = createEnvironmentStreamStore<ActivityEnvironmentState, ActivityStreamEvent>({
 		label: 'Activity',
 		includeEnvironment: (environment) => userStore.hasPermission('activities:list', environment.id),
-		watchEnvironmentFilter: () => userStore.current,
+		subscribeFilter: userStore.subscribe,
 		createEnvironmentState(environment: Pick<Environment, 'id' | 'name'>): ActivityEnvironmentState {
 			return {
 				id: environment.id || LOCAL_DOCKER_ENVIRONMENT_ID,
@@ -301,10 +301,12 @@ function createActivityStore() {
 		},
 		onEnvironmentRenamed(environmentId, name) {
 			const existing = core.environmentState(environmentId);
-			const updatedActivities = (state.environmentActivities[environmentId] ?? existing?.activities ?? []).map((activity) => {
-				if (activity.sourceEnvironmentName) return activity;
-				return { ...activity, sourceEnvironmentName: name };
-			});
+			const updatedActivities = (state.environmentActivities[environmentId] ?? existing?.activities ?? []).map(
+				(activity) => {
+					if (activity.sourceEnvironmentName) return activity;
+					return { ...activity, sourceEnvironmentName: name };
+				}
+			);
 			state = {
 				...state,
 				environmentActivities: {
@@ -321,7 +323,11 @@ function createActivityStore() {
 		}
 	});
 
-	function normalizeActivity(activity: Activity, environmentId: string, lookup?: (id: string) => Activity | undefined): Activity {
+	function normalizeActivity(
+		activity: Activity,
+		environmentId: string,
+		lookup?: (id: string) => Activity | undefined
+	): Activity {
 		if (activity.type === 'job_run') {
 			const current =
 				state.details[activity.id]?.activity ??
@@ -403,7 +409,11 @@ function createActivityStore() {
 		core.setEnvironmentError(environmentId, error);
 	}
 
-	function replaceEnvironmentSnapshot(environmentId: string, activities: Activity[], lookup = createSnapshotLookup(_activities)) {
+	function replaceEnvironmentSnapshot(
+		environmentId: string,
+		activities: Activity[],
+		lookup = createSnapshotLookup(_activities)
+	) {
 		if (!core.environmentState(environmentId)) {
 			return;
 		}
@@ -574,12 +584,17 @@ function createActivityStore() {
 		const signal = session.signal;
 		state = { ...state, detailLoadingIds: { ...state.detailLoadingIds, [activityId]: true } };
 		try {
-			const detailResult = await tryCatch(activityService.getActivity(activityId, environmentId, ACTIVITY_DETAIL_LIMIT));
+			const detailResult = await tryCatch(
+				activityService.getActivity(activityId, environmentId, ACTIVITY_DETAIL_LIMIT)
+			);
 			if (signal.aborted || (state.focusedKey !== activityId && !_activities.some((item) => item.id === activityId))) {
 				return;
 			}
 			if (detailResult.error !== null) {
-				state = { ...state, detailErrors: { ...state.detailErrors, [activityId]: extractApiErrorMessage(detailResult.error) } };
+				state = {
+					...state,
+					detailErrors: { ...state.detailErrors, [activityId]: extractApiErrorMessage(detailResult.error) }
+				};
 				return;
 			}
 			const normalized = {
@@ -741,10 +756,10 @@ function createActivityStore() {
 		get searchTerm(): string {
 			return searchTerm;
 		},
-		get statusFilters(): ActivityStatus[] {
+		get statusFilters(): Activity['status'][] {
 			return statusFilters;
 		},
-		get typeFilters(): ActivityType[] {
+		get typeFilters(): Activity['type'][] {
 			return typeFilters;
 		},
 		get hasActiveFilters(): boolean {
@@ -763,7 +778,10 @@ function createActivityStore() {
 			return core.streamConnected;
 		},
 		get streamError(): boolean {
-			return core.streamFailed || Object.values(core.environmentStates).some((environmentState) => environmentState.streamError);
+			return (
+				core.streamFailed ||
+				Object.values(core.environmentStates).some((environmentState) => environmentState.streamError)
+			);
 		},
 		get environmentFailures(): ActivityEnvironmentFailure[] {
 			return environmentFailures();
@@ -869,14 +887,14 @@ function createActivityStore() {
 		setSearchTerm: (term: string) => {
 			state = { ...state, searchTerm: term };
 		},
-		toggleStatusFilter: (status: ActivityStatus) => {
+		toggleStatusFilter: (status: Activity['status']) => {
 			if (state.statusFilters.includes(status)) {
 				state = { ...state, statusFilters: state.statusFilters.filter((item) => item !== status) };
 			} else {
 				state = { ...state, statusFilters: [...state.statusFilters, status] };
 			}
 		},
-		toggleTypeFilter: (type: ActivityType) => {
+		toggleTypeFilter: (type: Activity['type']) => {
 			if (state.typeFilters.includes(type)) {
 				state = { ...state, typeFilters: state.typeFilters.filter((item) => item !== type) };
 			} else {

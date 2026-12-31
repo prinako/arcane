@@ -2,7 +2,8 @@ import { queryOptions, type QueryClient } from '@tanstack/svelte-query';
 
 import { queryKeys } from '#lib/query/query-keys.js';
 import { containerService } from '#lib/services/container-service.js';
-import { environmentStore, type EnvironmentRef } from '#lib/stores/environment.store.svelte.js';
+import { environmentStore } from '#lib/stores/environment.store.svelte.js';
+import type { EnvironmentRef } from '#lib/types/api.js';
 import type { ContainerListRequestOptions } from '#lib/types/ui/container.js';
 import { fetchAcrossEnvironments } from '#lib/utils/environments.js';
 
@@ -24,7 +25,11 @@ export function invalidateContainerUpdateQueries(queryClient: QueryClient, view:
 	});
 }
 
-export function containerListQuery(scope: string, environments: EnvironmentRef[], requestOptions: ContainerListRequestOptions) {
+export function containerListQuery(
+	scope: string,
+	environments: EnvironmentRef[],
+	requestOptions: ContainerListRequestOptions
+) {
 	return queryOptions({
 		queryKey: queryKeys.containers.list(scope, requestOptions),
 		// Deep structural sharing would copy changed rows separately in data and groups on refetch.

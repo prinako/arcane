@@ -1,27 +1,26 @@
 <script lang="ts">
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+	import { Badge } from '@getarcaneapp/ui/badge';
+	import * as InputGroup from '@getarcaneapp/ui/input-group';
+	import * as Select from '@getarcaneapp/ui/select';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
 	import ArcaneTablePagination from '#lib/components/arcane-table/arcane-table-pagination.svelte';
 	import { templateTypeFilters } from '#lib/components/arcane-table/data.js';
 	import { openConfirmDialog } from '#lib/components/confirm-dialog/index.js';
 	import RegistryManager from '#lib/components/registry-manager.svelte';
 	import EmptyState from '#lib/components/states/empty-state.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as InputGroup from '#lib/components/ui/input-group/index.js';
-	import * as Select from '#lib/components/ui/select/index.js';
-	import { DownloadIcon, RegistryIcon, SearchIcon, RefreshIcon, UploadIcon } from '#lib/icons/index.js';
+	import { RegistryIcon, SearchIcon, UploadIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { queryKeys } from '#lib/query/query-keys.js';
 	import { pluginService } from '#lib/services/plugin-service.js';
-	import type { PluginInfo } from '#lib/types/plugin.js';
+	import type { PluginInfo } from '#lib/types/api.js';
 	import { extractApiErrorMessage, handleApiResultWithCallbacks } from '#lib/utils/api.js';
 	import { firstLine } from '#lib/utils/formatting.js';
 	import { tryCatch } from '#lib/utils/try-catch.js';
 
-	import PluginInstallDialog from './plugin-install-dialog.svelte';
+	import PluginInstallDialog, { installAction } from './plugin-install-dialog.svelte';
 
 	let {
 		managing,
@@ -43,7 +42,7 @@
 	const failed = $derived(sources.some((r) => r.lastFetchError));
 	const busy = $state({ updating: {} as Record<string, boolean>, removing: {} as Record<string, boolean> });
 	let uploading = $state(false);
-	let reviewing = $state<PluginInfo>();
+	let reviewing = $state.raw<PluginInfo>();
 	let search = $derived(selectedPlugin);
 	let filter = $state('all');
 	let page = $state(1);
@@ -63,14 +62,15 @@
 	const current = $derived(Math.min(page, pages));
 	const rows = $derived(filtered.slice((current - 1) * limit, current * limit));
 
-	function reviewLabel(plugin: PluginInfo) {
-		if (!plugin.enabled) return m.review_install();
-		if (plugin.sha256) return m.review_update();
-		return plugin.distributed ? m.sync_to_all_agents() : m.review_install();
-	}
 	async function addRegistry({ url, enabled }: { url: string; enabled: boolean }) {
 		await pluginService.changeRegistry(url, 'add', enabled);
-		await client.invalidateQueries({ queryKey: key });
+		const { data } = await catalog.refetch();
+		const added = data?.plugins.filter((plugin) => plugin.registryUrl === url) ?? [];
+		const [plugin] = added;
+		if (added.length === 1 && plugin && !plugin.enabled && !plugin.unsupportedPlatform) {
+			adding = false;
+			reviewing = plugin;
+		}
 	}
 	async function change(url: string, action: 'enable' | 'disable' | 'remove') {
 		const pending = action === 'remove' ? busy.removing : busy.updating;
@@ -111,7 +111,7 @@
 
 {#if catalog.error}
 	<p class="text-sm text-destructive">{extractApiErrorMessage(catalog.error)}</p>
-	<Button variant="outline" onclick={() => catalog.refetch()}>{m.common_retry()}</Button>
+	<ArcaneButton action="refresh" customLabel={m.common_retry()} onclick={() => catalog.refetch()} />
 {:else if managing}
 	{#if catalog.isPending}
 		<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
@@ -170,15 +170,7 @@
 					onchange={(e) => upload(e.currentTarget)}
 				/>
 			</label>
-			<Button
-				variant="outline"
-				size="icon"
-				aria-label={m.common_refresh()}
-				disabled={catalog.isFetching}
-				onclick={() => catalog.refetch()}
-			>
-				<RefreshIcon class={catalog.isFetching ? 'size-4 animate-spin' : 'size-4'} />
-			</Button>
+			<ArcaneButton action="refresh" size="icon" loading={catalog.isFetching} onclick={() => catalog.refetch()} />
 		</div>
 		{#if catalog.isPending}
 			<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
@@ -186,7 +178,7 @@
 			{#if failed && filtered.length}
 				<div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
 					{m.registry_unavailable()}
-					<Button variant="link" size="sm" onclick={onManage}>{m.templates_manage_registries()}</Button>
+					<ArcaneButton action="base" tone="link" customLabel={m.templates_manage_registries()} onclick={onManage} />
 				</div>
 			{/if}
 			{#if rows.length}
@@ -211,23 +203,20 @@
 									<p class="text-sm break-words text-muted-foreground">{firstLine(plugin.description)}</p>
 								{/if}
 								<p class="text-xs break-all text-muted-foreground">
-									{[plugin.author, sources.find((r) => r.url === plugin.registryUrl)?.name || plugin.registryUrl || m.local()]
+									{[
+										plugin.author,
+										sources.find((r) => r.url === plugin.registryUrl)?.name || plugin.registryUrl || m.local()
+									]
 										.filter(Boolean)
 										.join(' · ')}
 								</p>
 							</div>
 							{#if plugin.unsupportedPlatform}
-								<p class="text-sm text-warning">{m.unsupported_plugin_platform({ platform: plugin.unsupportedPlatform })}</p>
+								<p class="text-sm text-warning">
+									{m.unsupported_plugin_platform({ platform: plugin.unsupportedPlatform })}
+								</p>
 							{:else}
-								<ArcaneButton
-									action={active ? 'sync' : 'base'}
-									tone={active ? 'outline-info' : 'outline-primary'}
-									icon={active ? RefreshIcon : DownloadIcon}
-									size="sm"
-									class="min-w-40"
-									customLabel={reviewLabel(plugin)}
-									onclick={() => (reviewing = plugin)}
-								/>
+								<ArcaneButton {...installAction(plugin)} class="min-w-40" onclick={() => (reviewing = plugin)} />
 							{/if}
 						</li>
 					{/each}

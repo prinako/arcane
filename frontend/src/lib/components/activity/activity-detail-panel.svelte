@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { CopyButton } from '#lib/components/ui/copy-button/index.js';
+	import { CopyButton } from '@getarcaneapp/ui/copy-button';
+	import { cn } from '@getarcaneapp/ui/utils';
+
 	import { ActivityIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { activityStore } from '#lib/stores/activity.store.svelte.js';
-	import type { Activity } from '#lib/types/activity.js';
-	import { cn } from '#lib/utils.js';
+	import type { Activity } from '#lib/types/api.js';
 
 	import ActivityOutput from './activity-output.svelte';
 
@@ -25,7 +26,9 @@
 </script>
 
 <div class={cn('flex flex-col gap-3', fill && 'min-h-0 flex-1')}>
-	{#if liveActivity.type === 'job_run' && liveActivity.latestMessage && liveActivity.latestMessage !== liveActivity.error}
+	{#if
+		liveActivity.type === 'job_run' && liveActivity.latestMessage && liveActivity.latestMessage !== liveActivity.error
+	}
 		<p class="text-sm text-muted-foreground">{liveActivity.latestMessage}</p>
 	{/if}
 	{#if liveActivity.type !== 'job_run'}

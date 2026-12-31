@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { ArcaneButton } from '#lib/components/arcane-button/index.js';
+	import { ArcaneButton } from '@getarcaneapp/ui/arcane-button';
+
 	import EditorTabStrip from '#lib/components/editor-tab-strip.svelte';
 	import ResizableSplit from '#lib/components/resizable-split.svelte';
 	import { EmptyState } from '#lib/components/states/index.js';
@@ -80,10 +81,20 @@
 			{/snippet}
 			{#if workspace.activeTab}
 				{#key workspace.activeTab}
-					<BuildWorkspaceFile {workspace} relativePath={workspace.activeTab.slice(5)} readOnly={!canEdit} {maxFileSizeMb} />
+					<BuildWorkspaceFile
+						{workspace}
+						relativePath={workspace.activeTab.slice(5)}
+						readOnly={!canEdit}
+						{maxFileSizeMb}
+					/>
 				{/key}
 			{:else}
-				<EmptyState class="flex-1" icon={FileTextIcon} title={m.no_file_open()} description={m.volumes_workspace_select_file()} />
+				<EmptyState
+					class="flex-1"
+					icon={FileTextIcon}
+					title={m.no_file_open()}
+					description={m.volumes_workspace_select_file()}
+				/>
 			{/if}
 		</EditorTabStrip>
 	{/snippet}

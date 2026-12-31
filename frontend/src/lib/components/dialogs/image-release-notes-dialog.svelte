@@ -1,9 +1,9 @@
 <script lang="ts">
+	import { ResponsiveDialog } from '@getarcaneapp/ui/responsive-dialog';
+	import { Spinner } from '@getarcaneapp/ui/spinner';
 	import { createQuery } from '@tanstack/svelte-query';
 
 	import MarkdownContent from '#lib/components/markdown-content.svelte';
-	import { ResponsiveDialog } from '#lib/components/ui/responsive-dialog/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { ExternalLinkIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { imageReleaseNotesQuery } from '#lib/query/images.js';
@@ -33,7 +33,9 @@
 	const publishedLabel = $derived(formatRelativeTime(notes?.publishedAt));
 	const linkHref = $derived(notes && notes.status !== 'no_source' ? notes.releaseUrl || notes.sourceUrl : undefined);
 	const linkLabel = $derived(
-		notes?.status !== 'link' && notes?.releaseUrl ? m.update_center_view_full_release() : m.image_release_notes_open_project()
+		notes?.status !== 'link' && notes?.releaseUrl
+			? m.update_center_view_full_release()
+			: m.image_release_notes_open_project()
 	);
 	const errorMessage = $derived(releaseNotesQuery.error instanceof Error ? releaseNotesQuery.error.message : '');
 </script>
@@ -79,7 +81,9 @@
 			<MarkdownContent markdown={notes.notes ?? ''} />
 		{:else if notes?.status === 'not_found'}
 			<p class="text-sm text-muted-foreground">
-				{targetVersion ? m.image_release_notes_not_found({ version: targetVersion }) : m.image_release_notes_unknown_version()}
+				{targetVersion
+					? m.image_release_notes_not_found({ version: targetVersion })
+					: m.image_release_notes_unknown_version()}
 			</p>
 		{:else if notes?.status === 'unavailable'}
 			<p class="text-sm text-muted-foreground">{m.release_notes_load_failed()}</p>

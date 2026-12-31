@@ -1,13 +1,13 @@
 <script lang="ts">
+	import * as Card from '@getarcaneapp/ui/card';
+	import * as Table from '@getarcaneapp/ui/table';
 	import { onDestroy } from 'svelte';
 
 	import EmptyState from '#lib/components/states/empty-state.svelte';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import MonoCell from '#lib/components/vulnerability/mono-cell.svelte';
 	import { StatsIcon } from '#lib/icons/index.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { PodInspectContainer } from '#lib/types/podman.js';
+	import type { PodInspectContainer } from '#lib/types/api.js';
 	import { rowKey } from '#lib/utils/environments.js';
 	import { bytes } from '#lib/utils/formatting.js';
 
@@ -75,19 +75,28 @@
 						<Table.Row>
 							<Table.Cell>{container.name}</Table.Cell>
 							<Table.Cell>
-								<ContainerStatsCell type="cpu" value={statsManager.getCPUPercent(container.key)} {loading} {unavailable} />
+								<ContainerStatsCell
+									type="cpu"
+									value={statsManager.getCPUPercent(container.key)}
+									{loading}
+									{unavailable}
+								/>
 							</Table.Cell>
 							<Table.Cell>
 								<ContainerStatsCell type="memory" value={memory?.usage} limit={memory?.limit} {loading} {unavailable} />
 							</Table.Cell>
 							<Table.Cell>
 								<MonoCell
-									value={sample ? `${bytes.format(sample.blockReadBytes)} / ${bytes.format(sample.blockWriteBytes)}` : ''}
+									value={
+										sample ? `${bytes.format(sample.blockReadBytes)} / ${bytes.format(sample.blockWriteBytes)}` : ''
+									}
 								/>
 							</Table.Cell>
 							<Table.Cell>
 								<MonoCell
-									value={sample ? `${bytes.format(sample.networkRxBytes)} / ${bytes.format(sample.networkTxBytes)}` : ''}
+									value={
+										sample ? `${bytes.format(sample.networkRxBytes)} / ${bytes.format(sample.networkTxBytes)}` : ''
+									}
 								/>
 							</Table.Cell>
 							<Table.Cell><MonoCell value={sample ? String(sample.pids) : ''} /></Table.Cell>
