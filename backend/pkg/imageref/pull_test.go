@@ -2,6 +2,7 @@ package imageref
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -65,4 +66,18 @@ func TestPullAsTag(t *testing.T) {
 		err := PullAsTag(t.Context(), newClient(t, "sha256:other", http.StatusCreated), pulled, selected, noPull)
 		require.ErrorContains(t, err, "resolves to sha256:other")
 	})
+}
+
+func TestShouldRetryAnonymousPull_UnauthorizedWithAuth(t *testing.T) {
+	err := errors.New(`error response from daemon: Head "registry-1.docker.io/v2/library/nginx/manifests/latest": unauthorized: incorrect username or password`)
+
+	assert.True(t, ShouldRetryAnonymousPull(mobyClient.ImagePullOptions{RegistryAuth: "encoded-auth"}, err))
+}
+
+func TestShouldRetryAnonymousPull_SkipsRetryWithoutUnauthorizedOrAuth(t *testing.T) {
+	nonAuthErr := errors.New("error response from daemon: i/o timeout")
+	unauthorizedErr := errors.New("unauthorized: authentication required")
+
+	assert.False(t, ShouldRetryAnonymousPull(mobyClient.ImagePullOptions{RegistryAuth: "encoded-auth"}, nonAuthErr))
+	assert.False(t, ShouldRetryAnonymousPull(mobyClient.ImagePullOptions{}, unauthorizedErr))
 }

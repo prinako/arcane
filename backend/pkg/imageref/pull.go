@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
+	"strings"
 
 	"github.com/cenkalti/backoff/v7"
 
@@ -75,4 +77,17 @@ func PullAsTag(ctx context.Context, dockerClient *mobyClient.Client, pulled, sel
 		return fmt.Errorf("%s resolves to %s after tagging, expected %s", selected, selectedInspect.ID, pulledInspect.ID)
 	}
 	return nil
+}
+
+func ShouldRetryAnonymousPull(pullOptions mobyClient.ImagePullOptions, pullErr error) bool {
+	if pullOptions.RegistryAuth == "" || pullErr == nil {
+		return false
+	}
+	return slices.ContainsFunc([]string{
+		"unauthorized",
+		"authentication required",
+		"incorrect username or password",
+		"no basic auth credentials",
+		"denied",
+	}, func(indicator string) bool { return strings.Contains(strings.ToLower(pullErr.Error()), indicator) })
 }

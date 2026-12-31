@@ -29,6 +29,7 @@ import (
 	dockerInternal "getarcane.dev/arcane/v3/internal/docker"
 	eventInternal "getarcane.dev/arcane/v3/internal/event"
 	projectInternal "getarcane.dev/arcane/v3/internal/project"
+	registryInternal "getarcane.dev/arcane/v3/internal/registry"
 	"getarcane.dev/arcane/v3/internal/scheduler/flow/flowtest"
 	settingsInternal "getarcane.dev/arcane/v3/internal/settings"
 	versionInternal "getarcane.dev/arcane/v3/internal/version"
@@ -610,4 +611,64 @@ func newSettingsDockerService(t *testing.T, dockerClient *mobyClient.Client) *do
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, settingsService.Stop(context.WithoutCancel(t.Context()))) })
 	return dockerInternal.NewDockerClientService(t.Context(), db, settingsService, dockerInternal.ClientServiceOptions{}).WithClient(dockerClient)
+}
+
+func TestPullUpgraderImageFallsBackToAnonymousOnDenied(t *testing.T) {
+	ctx := t.Context()
+	gormDB, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	db := &database.DB{DB: gormDB}
+	require.NoError(t, db.AutoMigrate(&registryInternal.ContainerRegistry{}))
+
+	crypto.InitEncryption(crypto.Config{
+		Environment:   "test",
+		EncryptionKey: "test-encryption-key-for-testing-32bytes-min",
+	})
+	encryptedToken, err := crypto.Encrypt("wrong-token")
+	require.NoError(t, err)
+	require.NoError(t, db.WithContext(ctx).Create(&registryInternal.ContainerRegistry{
+		URL:          "ghcr.io",
+		Username:     "other-user",
+		Token:        encryptedToken,
+		Enabled:      true,
+		RegistryType: registryInternal.RegistryTypeGeneric,
+	}).Error)
+
+	var authHeaders []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, "/images/create") {
+			t.Errorf("unexpected Docker request: %s %s", r.Method, r.URL)
+			http.NotFound(w, r)
+			return
+		}
+		auth := r.Header.Get("X-Registry-Auth")
+		authHeaders = append(authHeaders, auth)
+		w.Header().Set("Content-Type", "application/json")
+		if auth != "" {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"message":"Head \"https://ghcr.io/v2/prinako/arcane/manager/manifests/latest\": denied: denied"}`))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("{\"status\":\"Status: Image is up to date for ghcr.io/prinako/arcane/manager:latest\"}\n"))
+	}))
+	t.Cleanup(server.Close)
+
+	dockerClient, err := mobyClient.New(
+		mobyClient.WithHost("tcp://"+strings.TrimPrefix(server.URL, "http://")),
+		mobyClient.WithAPIVersion("1.41"),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = dockerClient.Close() })
+
+	registrySvc := registryInternal.NewContainerRegistryService(registryInternal.ContainerRegistryServiceParams{DB: db})
+	svc := &Service{
+		progress:        &progressFeed{subscribers: map[chan types.UpgradeProgressEvent]struct{}{}},
+		registryService: registrySvc,
+	}
+
+	require.NoError(t, svc.pullUpgraderImage(ctx, dockerClient, "ghcr.io/prinako/arcane/manager:latest"))
+	require.Len(t, authHeaders, 2)
+	require.NotEmpty(t, authHeaders[0])
+	require.Empty(t, authHeaders[1])
 }
