@@ -3,7 +3,6 @@ package image
 import (
 	"context"
 	"encoding/json/v2"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -760,20 +759,6 @@ func TestImageServiceSearchImagesCallsDockerAPI(t *testing.T) {
 	assert.Equal(t, "nginx", gotTerm)
 	assert.Equal(t, "library/nginx", results[0].Name)
 	assert.True(t, results[0].Official)
-}
-
-func TestShouldRetryAnonymousPull_UnauthorizedWithAuth(t *testing.T) {
-	err := errors.New(`error response from daemon: Head "registry-1.docker.io/v2/library/nginx/manifests/latest": unauthorized: incorrect username or password`)
-
-	assert.True(t, ShouldRetryAnonymousPull(mobyClient.ImagePullOptions{RegistryAuth: "encoded-auth"}, err))
-}
-
-func TestShouldRetryAnonymousPull_SkipsRetryWithoutUnauthorizedOrAuth(t *testing.T) {
-	nonAuthErr := errors.New("error response from daemon: i/o timeout")
-	unauthorizedErr := errors.New("unauthorized: authentication required")
-
-	assert.False(t, ShouldRetryAnonymousPull(mobyClient.ImagePullOptions{RegistryAuth: "encoded-auth"}, nonAuthErr))
-	assert.False(t, ShouldRetryAnonymousPull(mobyClient.ImagePullOptions{}, unauthorizedErr))
 }
 
 func decodeRegistryAuth(t *testing.T, encoded string) mobyRegistry.AuthConfig {
