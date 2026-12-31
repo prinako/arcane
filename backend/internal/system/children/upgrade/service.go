@@ -440,11 +440,7 @@ func (s *Service) runPreparedUpgrade(ctx context.Context, prepared *preparedUpgr
 	pullCtx, pullCancel := context.WithTimeout(ctx, timeouts.GetDuration(localSettings.DockerImagePullTimeout.AsInt(), timeouts.DefaultDockerImagePull))
 	defer pullCancel()
 
-	registryAuth, err := s.registryService.GetRegistryAuthForImage(pullCtx, prepared.pullImage)
-	if err != nil {
-		slog.WarnContext(ctx, "Failed to resolve registry credentials for upgrader image; pulling anonymously", "image", prepared.pullImage, "error", err)
-	}
-	if pullErr := s.reportPull(pullCtx, dockerClient, prepared.pullImage, registryAuth); pullErr != nil {
+	if pullErr := s.pullUpgraderImage(pullCtx, dockerClient, prepared.pullImage); pullErr != nil {
 		if errors.Is(pullCtx.Err(), context.DeadlineExceeded) {
 			return "", fmt.Errorf("upgrader image pull timed out for %s (increase DOCKER_IMAGE_PULL_TIMEOUT or setting)", prepared.pullImage)
 		}
@@ -549,6 +545,35 @@ func (s *Service) runPreparedUpgrade(ctx context.Context, prepared *preparedUpgr
 	s.progress.emit(types.UpgradeProgressEventStage, pullPercentCeiling, string(UpgradeStageUpgrading))
 	go s.followUpgrader(context.WithoutCancel(ctx), resp.ID)
 	return resp.ID, nil
+}
+
+func (s *Service) pullUpgraderImage(ctx context.Context, dockerClient *mobyClient.Client, image string) error {
+	var rejectedErr error
+	for authStr, authErr := range s.registryService.GetRegistryAuthsForImage(ctx, image) {
+		if authErr != nil {
+			slog.WarnContext(ctx, "Failed to resolve registry credentials for upgrader image; pulling anonymously", "image", image, "error", authErr)
+			break
+		}
+		pullErr := s.reportPull(ctx, dockerClient, image, authStr)
+		if pullErr == nil {
+			return nil
+		}
+		if !imageref.ShouldRetryAnonymousPull(mobyClient.ImagePullOptions{RegistryAuth: authStr}, pullErr) {
+			return pullErr
+		}
+		slog.WarnContext(ctx, "Upgrader image pull failed with registry auth; trying next credential", "image", image, "error", pullErr)
+		if rejectedErr == nil {
+			rejectedErr = pullErr
+		}
+	}
+	pullErr := s.reportPull(ctx, dockerClient, image, "")
+	if pullErr == nil {
+		return nil
+	}
+	if rejectedErr != nil {
+		return rejectedErr
+	}
+	return pullErr
 }
 
 func (s *Service) reportPull(ctx context.Context, dockerClient *mobyClient.Client, image, registryAuth string) error {
