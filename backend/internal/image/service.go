@@ -551,7 +551,7 @@ func (s *ImageService) PullImage(ctx context.Context, imageName string, progress
 		err, streamErr = imageref.Pull(ctx, dockerClient, imageName, pullOptions, logWriter)
 		_ = logWriter.Close()
 		attemptErr := errors.Join(err, streamErr)
-		if !ShouldRetryAnonymousPull(pullOptions, attemptErr) {
+		if !imageref.ShouldRetryAnonymousPull(pullOptions, attemptErr) {
 			if attemptErr != nil && pullOptions.RegistryAuth == "" && rejectedErr != nil {
 				err, streamErr = rejectedErr, nil
 			}
@@ -948,19 +948,6 @@ func (s *ImageService) PullOptionsWithAuth(ctx context.Context, imageRef string,
 		}
 		yield(mobyClient.ImagePullOptions{})
 	}
-}
-
-func ShouldRetryAnonymousPull(pullOptions mobyClient.ImagePullOptions, pullErr error) bool {
-	if pullOptions.RegistryAuth == "" || pullErr == nil {
-		return false
-	}
-	return slices.ContainsFunc([]string{
-		"unauthorized",
-		"authentication required",
-		"incorrect username or password",
-		"no basic auth credentials",
-		"denied",
-	}, func(indicator string) bool { return strings.Contains(strings.ToLower(pullErr.Error()), indicator) })
 }
 
 func IsHelperImage(tags []string) bool {
